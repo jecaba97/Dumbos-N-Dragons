@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tarea DAW - DIW_UD4</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Curso de desarrollo Web</h1>
+        <p>Unidad 1: Básicos</p>
+    </header>
+
+    <main>
+        <section class="video-section">
+            <video id="videoCurso" controls poster="https://via.placeholder.com/800x450?text=Reproducir+Lección">
+                <source src="https://res.cloudinary.com/drfqvd5yf/video/upload/v1771525406/1._Video_foty90.mp4" type="video/mp4">
+                <source src="https://res.cloudinary.com/drfqvd5yf/video/upload/v1771527511/2._Video_kokg3h.webm" type="video/webm">
+                El formato del vídeo no es compatible.
+            </video>
+
+            <div class="controles-interactivos">
+                <span>Selecciona el fragmento:</span>
+                <button onclick="irATiempo(45)">Encabezados (0:45)</button>
+                <button onclick="irATiempo(94)">Elementos comunes (1:34)</button>
+                <button onclick="irATiempo(259)">Archivos (4:19)</button>
+                <button onclick="irATiempo(274)">Anti-Div (4:34)</button>
+            </div>
+        </section>
+
+        <section id="cuestionario" class="oculto">
+            <h3>Cuestionario </h3>
+            <form id="formCuestionario">
+                <p>¿Qué etiqueta usamos para definir los encabezados?</p>
+                <label><input type="radio" name="p1" value="head"> head </label><br>
+                <label><input type="radio" name="p1" value="h1"> h1</label><br>
+                <label><input type="radio" name="p1" value="h2"> h2</label><br>
+                <label><input type="radio" name="p1" value="p"> p</label><br>
+                <button type="button" id="btnEnviar">Enviar Cuestionario</button>
+            </form>
+        </section>
+
+        <section class="audio-section">
+            <h3>Audio del vídeo</h3>
+            <audio id="audioPodcast" controls>
+                <source src="https://res.cloudinary.com/drfqvd5yf/video/upload/v1771525402/2._Audio_ovg3hh.ogg" type="audio/ogg">
+                <source src="https://res.cloudinary.com/drfqvd5yf/video/upload/v1771525402/1._Audio_snlrdp.mp3" type="audio/mp3">
+                El formato del audio no es compatible.
+            </audio>
+        </section>
+    </main>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

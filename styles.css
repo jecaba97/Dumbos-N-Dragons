@@ -1,0 +1,79 @@
+/* Reset básico */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: #f0f2f5;
+    color: #333;
+    padding: 20px;
+}
+
+.container {
+    max-width: 900px;
+    margin: 0 auto;
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+header {
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+video {
+    width: 100%;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+}
+
+.controles-interactivos {
+    margin: 15px 0;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+button {
+    background-color: #3db925;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.3s;
+}
+
+button:hover { background-color: #357ABD; }
+
+/* Clase para ocultar el cuestionario inicialmente */
+.oculto {
+    display: none;
+    background-color: #f9f9f9;
+    padding: 20px;
+    border-left: 5px solid #4A90E2;
+    margin: 20px 0;
+    animation: fadeIn 0.5s;
+}
+
+.audio-section {
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 2px dashed #eee;
+}
+
+audio { width: 100%; }
+
+/* Animación simple */
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Responsive para móviles */
+@media (max-width: 600px) {
+    .container { padding: 15px; }
+    button { width: 100%; }
+}
