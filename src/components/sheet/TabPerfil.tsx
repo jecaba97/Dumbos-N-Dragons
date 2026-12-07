@@ -22,8 +22,12 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
   onChange,
   onOpenForge,
 }) => {
-  const { allClasses, allSpecies, allFeats } = useAppStore();
+  const { allClasses, allSubclasses, allSpecies, allFeats } = useAppStore();
   const isPlay = mode === 'play';
+
+  const selectedSpeciesDef = allSpecies.find((s) => s.id === character.speciesId);
+  const availableLineages = selectedSpeciesDef?.lineages ?? [];
+  const availableSubclasses = allSubclasses.filter((sc) => sc.classId === character.classId);
 
   const [selectedFeatToAdd, setSelectedFeatToAdd] = useState(allFeats[0]?.id ?? '');
   const [featAbilityChoice, setFeatAbilityChoice] = useState<AbilityKey>('fue');
@@ -125,8 +129,11 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
         {isPlay ? (
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="p-2 border border-ink-rule bg-paper">
-              <span className="sheet-label block text-[10px]">Especie</span>
-              <strong className="text-sm">{character.speciesName}</strong>
+              <span className="sheet-label block text-[10px]">Especie y Linaje</span>
+              <strong className="text-sm">
+                {character.speciesName}
+                {character.lineageName ? ` (${character.lineageName})` : ''}
+              </strong>
             </div>
             <div className="p-2 border border-ink-rule bg-paper">
               <span className="sheet-label block text-[10px]">Clase y Nivel</span>
@@ -174,16 +181,19 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <label>
-                <span className="sheet-label block mb-1">Especie (SRD + Forja)</span>
+                <span className="sheet-label block mb-1">Especie (Catálogo Unificado)</span>
                 <select
                   className="paper-select text-sm"
                   value={character.speciesId}
                   onChange={(e) => {
                     const sp = allSpecies.find((s) => s.id === e.target.value);
+                    const firstLineage = sp?.lineages?.[0];
                     onChange({
                       ...character,
                       speciesId: e.target.value,
                       speciesName: sp?.name ?? character.speciesName,
+                      lineageId: firstLineage?.id,
+                      lineageName: firstLineage?.name,
                       size: sp?.size ?? character.size,
                     });
                   }}
@@ -198,7 +208,7 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
               </label>
 
               <label>
-                <span className="sheet-label block mb-1">Clase (SRD + Forja)</span>
+                <span className="sheet-label block mb-1">Clase (Catálogo Unificado)</span>
                 <select
                   className="paper-select text-sm"
                   value={character.classId}
@@ -208,6 +218,8 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
                       ...character,
                       classId: e.target.value,
                       className: cls?.name ?? character.className,
+                      subclassId: undefined,
+                      subclassName: '',
                       unarmoredDefense: cls?.unarmoredDefense ?? character.unarmoredDefense,
                     });
                   }}
@@ -222,15 +234,68 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
               </label>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {availableLineages.length > 0 && (
+              <label className="block">
+                <span className="sheet-label block mb-1 text-crimson">
+                  Linaje de {selectedSpeciesDef?.name} (D&amp;D 2024)
+                </span>
+                <select
+                  className="paper-select text-sm"
+                  value={character.lineageId ?? ''}
+                  onChange={(e) => {
+                    const lin = availableLineages.find((l) => l.id === e.target.value);
+                    onChange({
+                      ...character,
+                      lineageId: lin?.id,
+                      lineageName: lin?.name,
+                    });
+                  }}
+                >
+                  <option value="">-- Sin linaje seleccionado --</option>
+                  {availableLineages.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                      {l.speedOverride ? ` (${l.speedOverride} pies)` : ''}
+                      {l.darkvisionOverride ? ` (Vis. Osc. ${l.darkvisionOverride} pies)` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <label>
-                <span className="sheet-label block mb-1">Subclase</span>
-                <input
-                  className="paper-input text-sm"
-                  placeholder="Ej. Campeón"
-                  value={character.subclassName}
-                  onChange={(e) => onChange({ ...character, subclassName: e.target.value })}
-                />
+                <span className="sheet-label block mb-1">Subclase (Nivel 3+)</span>
+                {availableSubclasses.length > 0 ? (
+                  <select
+                    className="paper-select text-sm"
+                    value={character.subclassId ?? ''}
+                    onChange={(e) => {
+                      const sc = availableSubclasses.find((x) => x.id === e.target.value);
+                      onChange({
+                        ...character,
+                        subclassId: sc?.id,
+                        subclassName: sc?.name ?? '',
+                      });
+                    }}
+                  >
+                    <option value="">-- Sin subclase --</option>
+                    {availableSubclasses.map((sc) => (
+                      <option key={sc.id} value={sc.id}>
+                        {sc.name} {sc.isHomebrew ? '[Forja]' : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    className="paper-input text-sm"
+                    placeholder="Ej. Campeón"
+                    value={character.subclassName}
+                    onChange={(e) =>
+                      onChange({ ...character, subclassId: undefined, subclassName: e.target.value })
+                    }
+                  />
+                )}
               </label>
               <label>
                 <span className="sheet-label block mb-1">Nivel (1-20)</span>

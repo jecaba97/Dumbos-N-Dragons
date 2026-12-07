@@ -8,7 +8,6 @@ import {
 import { formatSigned, getWeaponCombatStats } from '../engine/rules';
 import type {
   Character,
-  CharacterSpell,
   CurrencyPurse,
   DerivedCharacterStats,
   ProficiencyLevel,
@@ -44,10 +43,54 @@ export const PrintableSheet: React.FC<PrintableSheetProps> = ({ character, stats
     stats.spellcastingAbility !== null ||
     slotLevels.length > 0 ||
     stats.pactSlotsMax > 0 ||
-    character.spells.length > 0;
+    character.spells.length > 0 ||
+    stats.grantedSpells.length > 0;
 
-  const groupedSpells = new Map<number, CharacterSpell[]>();
-  [...character.spells]
+  type PrintableSpellRow = {
+    id: string;
+    name: string;
+    level: number;
+    castingTime: string;
+    concentration: boolean;
+    ritual: boolean;
+    prepared: boolean;
+    badge?: 'Siempre prep.' | 'Innato';
+  };
+
+  const mergedSpellRows: PrintableSpellRow[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const gs of stats.grantedSpells) {
+    const key = (gs.spellId ?? gs.name).toLowerCase();
+    seenKeys.add(key);
+    mergedSpellRows.push({
+      id: gs.id,
+      name: gs.name,
+      level: gs.level,
+      castingTime: gs.castingTime,
+      concentration: gs.concentration,
+      ritual: gs.ritual,
+      prepared: true,
+      badge: gs.origin === 'always-prepared' ? 'Siempre prep.' : 'Innato',
+    });
+  }
+
+  for (const sp of character.spells) {
+    const key = (sp.spellId ?? sp.name).toLowerCase();
+    if (seenKeys.has(key)) continue;
+    mergedSpellRows.push({
+      id: sp.id,
+      name: sp.name,
+      level: sp.level,
+      castingTime: sp.castingTime,
+      concentration: sp.concentration,
+      ritual: sp.ritual,
+      prepared: sp.prepared,
+    });
+  }
+
+  const groupedSpells = new Map<number, PrintableSpellRow[]>();
+  mergedSpellRows
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
     .forEach((sp) => {
       const list = groupedSpells.get(sp.level) ?? [];
@@ -111,8 +154,11 @@ export const PrintableSheet: React.FC<PrintableSheetProps> = ({ character, stats
 
           <div className="grid grid-cols-5 gap-2 pt-1 text-[9px]">
             <div>
-              <span className="block text-[7px] font-bold uppercase text-ink-secondary">Especie</span>
-              <strong className="truncate block">{character.speciesName || '—'}</strong>
+              <span className="block text-[7px] font-bold uppercase text-ink-secondary">Especie / Linaje</span>
+              <strong className="truncate block">
+                {character.speciesName || '—'}
+                {character.lineageName ? ` (${character.lineageName})` : ''}
+              </strong>
             </div>
             <div>
               <span className="block text-[7px] font-bold uppercase text-ink-secondary">Clase / Subclase</span>
@@ -511,6 +557,7 @@ export const PrintableSheet: React.FC<PrintableSheetProps> = ({ character, stats
                             <span className="truncate">
                               {sp.level > 0 ? (sp.prepared ? '● ' : '○ ') : '• '}
                               <strong>{sp.name}</strong>
+                              {sp.badge ? ` [${sp.badge}]` : ''}
                               {sp.concentration ? ' (C)' : ''}
                               {sp.ritual ? ' (R)' : ''}
                             </span>

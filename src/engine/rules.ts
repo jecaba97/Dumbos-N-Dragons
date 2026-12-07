@@ -15,13 +15,38 @@ import {
   type CharacterWeapon,
   type ClassDefinition,
   type DerivedCharacterStats,
+  type DerivedGrantedSpell,
   type FeatDefinition,
   type FeatureEntry,
   type HitDieSize,
+  type PassiveModifiers,
   type ProficiencyLevel,
   type SkillKey,
   type SpeciesDefinition,
+  type SpeciesLineage,
+  type SpellDefinition,
+  type SubclassDefinition,
 } from '../types/dnd';
+
+export function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+export function resolveSpellFromCatalog(
+  spellNameOrId: string,
+  allSpells: SpellDefinition[]
+): SpellDefinition | undefined {
+  const byId = allSpells.find((s) => s.id === spellNameOrId);
+  if (byId) return byId;
+  const target = normalizeSearchText(spellNameOrId);
+  return allSpells.find(
+    (s) => normalizeSearchText(s.id) === target || normalizeSearchText(s.name) === target
+  );
+}
 
 export function getProficiencyBonus(level: number): number {
   const clamped = Math.max(1, Math.min(20, Math.floor(level) || 1));
@@ -159,7 +184,9 @@ export function computeCharacterStats(
   character: Character,
   allClasses: ClassDefinition[],
   allSpecies: SpeciesDefinition[],
-  allFeats: FeatDefinition[]
+  allFeats: FeatDefinition[],
+  allSubclasses: SubclassDefinition[] = [],
+  allSpells: SpellDefinition[] = []
 ): DerivedCharacterStats {
   const level = Math.max(1, Math.min(20, character.level || 1));
   const pb = getProficiencyBonus(level);
@@ -167,7 +194,17 @@ export function computeCharacterStats(
   const cls = allClasses.find((c) => c.id === character.classId);
   const species = allSpecies.find((s) => s.id === character.speciesId);
 
-  // Acumular modificadores pasivos de Especie + Dotes seleccionadas
+  const activeSubclass: SubclassDefinition | null =
+    level >= 3 && character.subclassId
+      ? allSubclasses.find((sc) => sc.id === character.subclassId) ?? null
+      : null;
+
+  const activeLineage: SpeciesLineage | null =
+    species?.lineages && character.lineageId
+      ? species.lineages.find((l) => l.id === character.lineageId) ?? null
+      : null;
+
+  // Acumular modificadores pasivos de Especie + Linaje + Subclase + Dotes seleccionadas
   let initiativeProficiency = false;
   let initiativeBonus = 0;
   let hpPerLevel = 0;
@@ -177,8 +214,8 @@ export function computeCharacterStats(
   const featAbilityBonuses = createEmptyAbilities(0);
   const featSaveProficiencies = createEmptySaves();
 
-  if (species?.modifiers) {
-    const m = species.modifiers;
+  const applyModifiers = (m?: PassiveModifiers) => {
+    if (!m) return;
     if (m.initiativeProficiency) initiativeProficiency = true;
     if (m.initiativeBonus) initiativeBonus += m.initiativeBonus;
     if (m.hpPerLevel) hpPerLevel += m.hpPerLevel;
@@ -191,25 +228,15 @@ export function computeCharacterStats(
         featAbilityBonuses[k] += m.abilityBonuses[k] ?? 0;
       }
     }
-  }
+  };
+
+  applyModifiers(species?.modifiers);
+  applyModifiers(activeLineage?.modifiers);
+  applyModifiers(activeSubclass?.modifiers);
 
   for (const sel of character.selectedFeats) {
     const featDef = allFeats.find((f) => f.id === sel.featId);
-    if (featDef?.modifiers) {
-      const m = featDef.modifiers;
-      if (m.initiativeProficiency) initiativeProficiency = true;
-      if (m.initiativeBonus) initiativeBonus += m.initiativeBonus;
-      if (m.hpPerLevel) hpPerLevel += m.hpPerLevel;
-      if (m.speedBonus) speedBonus += m.speedBonus;
-      if (m.acBonus) acFeatBonus += m.acBonus;
-      if (m.passivePerceptionBonus) passivePerceptionBonus += m.passivePerceptionBonus;
-      if (m.saveProficiency) featSaveProficiencies[m.saveProficiency] = true;
-      if (m.abilityBonuses) {
-        for (const k of ABILITY_KEYS) {
-          featAbilityBonuses[k] += m.abilityBonuses[k] ?? 0;
-        }
-      }
-    }
+    applyModifiers(featDef?.modifiers);
     if (sel.abilityBonuses) {
       for (const k of ABILITY_KEYS) {
         featAbilityBonuses[k] += sel.abilityBonuses[k] ?? 0;
@@ -328,9 +355,10 @@ export function computeCharacterStats(
     }
   }
 
-  // 7. Velocidad
-  const baseSpeed = character.speedOverride ?? species?.speed ?? 30;
+  // 7. Velocidad y Visión en la Oscuridad
+  const baseSpeed = character.speedOverride ?? activeLineage?.speedOverride ?? species?.speed ?? 30;
   const speed = Math.max(0, baseSpeed + speedBonus);
+  const darkvision = activeLineage?.darkvisionOverride ?? species?.darkvision ?? 0;
 
   // 8. Puntos de Golpe (PG) y Dados de Golpe
   const hitDie: HitDieSize = cls?.hitDie ?? 8;
@@ -399,7 +427,7 @@ export function computeCharacterStats(
   const totalWeight = Math.round((invWeight + armorWeight + shieldWeight) * 10) / 10;
   const carryingCapacity = abilities.fue.score * 15;
 
-  // 11. Rasgos consolidados (Clase hasta nivel actual + Especie + Dotes + Personalizados)
+  // 11. Rasgos consolidados (Clase + Subclase + Especie + Linaje + Dotes + Personalizados)
   const resolvedFeatures: FeatureEntry[] = [];
   if (cls) {
     cls.features
@@ -414,6 +442,25 @@ export function computeCharacterStats(
         });
       });
   }
+  if (activeSubclass) {
+    const subLevels = Object.keys(activeSubclass.featuresByLevel)
+      .map(Number)
+      .filter((lvl) => !Number.isNaN(lvl) && lvl <= level)
+      .sort((a, b) => a - b);
+
+    for (const subLvl of subLevels) {
+      const featsAtLvl = activeSubclass.featuresByLevel[subLvl] ?? [];
+      featsAtLvl.forEach((f, idx) => {
+        resolvedFeatures.push({
+          id: `sub_${activeSubclass.id}_${subLvl}_${idx}`,
+          name: f.name,
+          source: 'subclase',
+          level: subLvl,
+          description: f.description,
+        });
+      });
+    }
+  }
   if (species) {
     species.traits.forEach((t, idx) => {
       resolvedFeatures.push({
@@ -421,6 +468,16 @@ export function computeCharacterStats(
         name: t.name,
         source: 'especie',
         description: t.description,
+      });
+    });
+  }
+  if (activeLineage?.features) {
+    activeLineage.features.forEach((f, idx) => {
+      resolvedFeatures.push({
+        id: `lin_${activeLineage.id}_${idx}`,
+        name: f.name,
+        source: 'linaje',
+        description: f.description,
       });
     });
   }
@@ -438,6 +495,84 @@ export function computeCharacterStats(
   });
   character.customFeatures.forEach((cf) => resolvedFeatures.push(cf));
 
+  // 12. Conjuros otorgados automáticamente (Subclase: Siempre preparados + Linaje: Innatos)
+  const grantedSpells: DerivedGrantedSpell[] = [];
+  const seenGranted = new Set<string>();
+
+  const pushGrantedSpell = (
+    spellRef: string,
+    origin: 'always-prepared' | 'innate',
+    originLabel: string,
+    unlockLevel: number
+  ) => {
+    const resolved = resolveSpellFromCatalog(spellRef, allSpells);
+    const dedupeKey = `${origin}:${resolved?.id ?? normalizeSearchText(spellRef)}`;
+    if (seenGranted.has(dedupeKey)) return;
+    seenGranted.add(dedupeKey);
+
+    if (resolved) {
+      grantedSpells.push({
+        id: `granted_${origin}_${resolved.id}`,
+        spellId: resolved.id,
+        name: resolved.name,
+        level: resolved.level,
+        school: resolved.school,
+        castingTime: resolved.castingTime,
+        range: resolved.range,
+        components: resolved.components,
+        duration: resolved.duration,
+        concentration: resolved.concentration,
+        ritual: resolved.ritual,
+        description: resolved.description,
+        damageOrEffect: resolved.damageOrEffect,
+        higherLevels: resolved.higherLevels,
+        origin,
+        originLabel,
+        unlockLevel,
+      });
+    } else {
+      grantedSpells.push({
+        id: `granted_${origin}_${normalizeSearchText(spellRef)}`,
+        name: spellRef,
+        level: unlockLevel <= 1 ? 0 : Math.min(9, Math.ceil(unlockLevel / 2)),
+        school: 'Especial',
+        castingTime: '1 acción',
+        range: 'Consultar manual',
+        components: 'V, S',
+        duration: 'Instantánea',
+        concentration: false,
+        ritual: false,
+        description: `Conjuro otorgado por ${originLabel}.`,
+        origin,
+        originLabel,
+        unlockLevel,
+      });
+    }
+  };
+
+  if (activeSubclass?.alwaysPreparedSpells) {
+    const spellLevels = Object.keys(activeSubclass.alwaysPreparedSpells)
+      .map(Number)
+      .filter((lvl) => !Number.isNaN(lvl) && lvl <= level)
+      .sort((a, b) => a - b);
+
+    for (const unlockLvl of spellLevels) {
+      const refs = activeSubclass.alwaysPreparedSpells[unlockLvl] ?? [];
+      for (const ref of refs) {
+        pushGrantedSpell(ref, 'always-prepared', activeSubclass.name, unlockLvl);
+      }
+    }
+  }
+
+  if (activeLineage?.innateSpells) {
+    activeLineage.innateSpells
+      .filter((grant) => grant.unlockLevel <= level)
+      .sort((a, b) => a.unlockLevel - b.unlockLevel)
+      .forEach((grant) => {
+        pushGrantedSpell(grant.spellNameOrId, 'innate', activeLineage.name, grant.unlockLevel);
+      });
+  }
+
   return {
     proficiencyBonus: pb,
     abilities,
@@ -449,6 +584,7 @@ export function computeCharacterStats(
     armorClass,
     acBreakdown,
     speed,
+    darkvision,
     hpMax,
     hpBreakdown,
     hitDie,
@@ -464,6 +600,9 @@ export function computeCharacterStats(
     totalWeight,
     carryingCapacity,
     resolvedFeatures,
+    activeSubclass,
+    activeLineage,
+    grantedSpells,
   };
 }
 

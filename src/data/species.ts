@@ -40,10 +40,6 @@ export const SRD_SPECIES: SpeciesDefinition[] = [
         description: 'Ves en luz tenue como si fuera brillante y en oscuridad como luz tenue hasta 60 pies.',
       },
       {
-        name: 'Linaje Élfico',
-        description: 'Elige Drow, Alto Elfo o Elfo de los Bosques; obtienes un truco y conjuros innatos a niveles 3 y 5.',
-      },
-      {
         name: 'Ascendencia Feérica',
         description: 'Tienes Ventaja en tiradas de salvación para evitar o terminar la condición Hechizado.',
       },
@@ -54,6 +50,58 @@ export const SRD_SPECIES: SpeciesDefinition[] = [
       {
         name: 'Trance',
         description: 'No necesitas dormir y la magia no puede dormirte. Terminas un Descanso Largo en 4 horas de meditación.',
+      },
+    ],
+    lineages: [
+      {
+        id: 'alto-elfo',
+        name: 'Alto Elfo',
+        description: 'Herederos de antiguas tradiciones arcanas; dominan trucos versátiles y teletransporte feérico.',
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'prestidigitacion' },
+          { unlockLevel: 3, spellNameOrId: 'detectar-magia' },
+          { unlockLevel: 5, spellNameOrId: 'paso-brumoso' },
+        ],
+        features: [
+          {
+            name: 'Linaje Alto Elfo',
+            description: 'Puedes cambiar el truco de Prestidigitación por cualquier otro truco de Mago tras un Descanso Largo.',
+          },
+        ],
+      },
+      {
+        id: 'elfo-bosque',
+        name: 'Elfo del Bosque',
+        description: 'Rápidos y sigilosos guardianes de los bosques primigenios con velocidad aumentada.',
+        speedOverride: 35,
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'druidicismo' },
+          { unlockLevel: 3, spellNameOrId: 'paso-largo' },
+          { unlockLevel: 5, spellNameOrId: 'pasar-sin-rastro' },
+        ],
+        features: [
+          {
+            name: 'Pies Ligeros (35 pies)',
+            description: 'Tu velocidad base caminando aumenta a 35 pies.',
+          },
+        ],
+      },
+      {
+        id: 'drow',
+        name: 'Drow',
+        description: 'Elfos de la Infraoscuridad con visión superior en las tinieblas y magia sombría.',
+        darkvisionOverride: 120,
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'luces-danzantes' },
+          { unlockLevel: 3, spellNameOrId: 'fuego-feerico' },
+          { unlockLevel: 5, spellNameOrId: 'oscuridad' },
+        ],
+        features: [
+          {
+            name: 'Visión en la Oscuridad Superior (120 pies)',
+            description: 'Tu alcance de Visión en la Oscuridad aumenta a 120 pies.',
+          },
+        ],
       },
     ],
   },
@@ -154,9 +202,37 @@ export const SRD_SPECIES: SpeciesDefinition[] = [
         name: 'Astucia Gnoma',
         description: 'Tienes Ventaja en las tiradas de salvación de Inteligencia, Sabiduría y Carisma.',
       },
+    ],
+    lineages: [
       {
-        name: 'Linaje Gnomo',
-        description: 'Elige Gnomo de los Bosques (Ilusión Menor + Hablar con Animales) o Gnomo de las Rocas (Remendar + Prestidigitación + artilugios).',
+        id: 'gnomo-bosques',
+        name: 'Gnomo de los Bosques',
+        description: 'Ilusionistas naturales en armonía con las criaturas pequeñas del bosque.',
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'ilusion-menor' },
+          { unlockLevel: 1, spellNameOrId: 'hablar-con-animales' },
+        ],
+        features: [
+          {
+            name: 'Afinidad Silvestre',
+            description: 'Puedes lanzar Hablar con Animales sin gastar espacio un número de veces igual a tu BC por Descanso Largo.',
+          },
+        ],
+      },
+      {
+        id: 'gnomo-rocas',
+        name: 'Gnomo de las Rocas',
+        description: 'Ingenieros incansables capaces de ensamblar pequeños mecanismos de relojería.',
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'remendar' },
+          { unlockLevel: 1, spellNameOrId: 'prestidigitacion' },
+        ],
+        features: [
+          {
+            name: 'Artilugios de Relojería',
+            description: 'En 10 minutos y gastando 10 PO puedes crear un pequeño dispositivo mecánico que produce un efecto de Prestidigitación.',
+          },
+        ],
       },
     ],
   },
@@ -217,12 +293,61 @@ export const SRD_SPECIES: SpeciesDefinition[] = [
         description: 'Ves en la oscuridad hasta 60 pies.',
       },
       {
-        name: 'Legado Infernal',
-        description: 'Elige Abisal, Ctónico o Infernal: obtienes resistencia elemental, un truco y conjuros a niveles 3 y 5.',
-      },
-      {
         name: 'Presencia de Otro Mundo',
         description: 'Conoces el truco Taumaturgia.',
+      },
+    ],
+    lineages: [
+      {
+        id: 'abisal',
+        name: 'Legado Abisal',
+        description: 'Vínculo con el caos del Abismo; resistencia al veneno y magia corrosiva.',
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'taumaturgia' },
+          { unlockLevel: 1, spellNameOrId: 'rociada-venenosa' },
+          { unlockLevel: 3, spellNameOrId: 'rayo-enfermizo' },
+          { unlockLevel: 5, spellNameOrId: 'inmovilizar-persona' },
+        ],
+        features: [
+          {
+            name: 'Resistencia Abisal',
+            description: 'Tienes Resistencia al daño de veneno.',
+          },
+        ],
+      },
+      {
+        id: 'ctonico',
+        name: 'Legado Ctónico',
+        description: 'Tocados por los planos sombríos de Carceri o Hades; resistencia necrótica.',
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'taumaturgia' },
+          { unlockLevel: 1, spellNameOrId: 'toque-helado' },
+          { unlockLevel: 3, spellNameOrId: 'vida-falsa' },
+          { unlockLevel: 5, spellNameOrId: 'rayo-debilidad' },
+        ],
+        features: [
+          {
+            name: 'Resistencia Ctónica',
+            description: 'Tienes Resistencia al daño necrótico.',
+          },
+        ],
+      },
+      {
+        id: 'infernal',
+        name: 'Legado Infernal',
+        description: 'Herederos del fuego de los Nueve Infiernos; resistencia ígnea y llamas punitivas.',
+        innateSpells: [
+          { unlockLevel: 1, spellNameOrId: 'taumaturgia' },
+          { unlockLevel: 1, spellNameOrId: 'descarga-fuego' },
+          { unlockLevel: 3, spellNameOrId: 'reprension-infernal' },
+          { unlockLevel: 5, spellNameOrId: 'oscuridad' },
+        ],
+        features: [
+          {
+            name: 'Resistencia Infernal',
+            description: 'Tienes Resistencia al daño de fuego.',
+          },
+        ],
       },
     ],
   },

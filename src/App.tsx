@@ -24,8 +24,10 @@ const AppRouter: React.FC = () => {
   const {
     characters,
     allClasses,
+    allSubclasses,
     allSpecies,
     allFeats,
+    allSpells,
     addCharacter,
     updateCharacter,
     replaceCharacter,
@@ -143,9 +145,16 @@ const AppRouter: React.FC = () => {
   const printableStats = useMemo(
     () =>
       printableChar
-        ? computeCharacterStats(printableChar, allClasses, allSpecies, allFeats)
+        ? computeCharacterStats(
+            printableChar,
+            allClasses,
+            allSpecies,
+            allFeats,
+            allSubclasses,
+            allSpells
+          )
         : null,
-    [printableChar, allClasses, allSpecies, allFeats]
+    [printableChar, allClasses, allSpecies, allFeats, allSubclasses, allSpells]
   );
 
   return (

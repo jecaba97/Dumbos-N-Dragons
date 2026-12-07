@@ -3,6 +3,13 @@ import { SRD_CLASSES } from '../data/classes';
 import { SRD_WEAPONS } from '../data/equipment';
 import { SRD_FEATS } from '../data/feats';
 import { SRD_SPECIES } from '../data/species';
+import { SRD_SPELLS } from '../data/spells';
+import { SRD_SUBCLASSES } from '../data/subclasses';
+import {
+  loadCompendiumPacks,
+  saveCompendiumPacks,
+  triggerCompendiumDownload,
+} from '../engine/compendiumDb';
 import { rollD20Check, rollFormula } from '../engine/dice';
 import { createBlankCharacter, generateId } from '../engine/rules';
 import {
@@ -11,12 +18,15 @@ import {
   type AppStorageData,
   type Character,
   type ClassDefinition,
+  type CompendiumPack,
   type DiceRollEntry,
   type ExportBundle,
   type FeatDefinition,
   type HomebrewCatalog,
   type RollMode,
   type SpeciesDefinition,
+  type SpellDefinition,
+  type SubclassDefinition,
   type WeaponDefinition,
 } from '../types/dnd';
 
@@ -24,6 +34,7 @@ const STORAGE_KEY = 'dumbos_n_dragons_data_v1';
 
 const EMPTY_HOMEBREW: HomebrewCatalog = {
   classes: [],
+  subclasses: [],
   species: [],
   feats: [],
   weapons: [],
@@ -50,6 +61,9 @@ function loadInitialData(): AppStorageData {
     const hb = parsed.homebrew;
     const homebrew: HomebrewCatalog = {
       classes: Array.isArray(hb?.classes) ? hb.classes.map((x) => ({ ...x, isHomebrew: true })) : [],
+      subclasses: Array.isArray(hb?.subclasses)
+        ? hb.subclasses.map((x) => ({ ...x, isHomebrew: true }))
+        : [],
       species: Array.isArray(hb?.species) ? hb.species.map((x) => ({ ...x, isHomebrew: true })) : [],
       feats: Array.isArray(hb?.feats) ? hb.feats.map((x) => ({ ...x, isHomebrew: true })) : [],
       weapons: Array.isArray(hb?.weapons) ? hb.weapons.map((x) => ({ ...x, isHomebrew: true })) : [],
@@ -72,10 +86,14 @@ export interface ImportResult {
 interface AppStoreValue {
   characters: Character[];
   homebrew: HomebrewCatalog;
+  compendiumPacks: CompendiumPack[];
+  compendiumsLoaded: boolean;
   allClasses: ClassDefinition[];
+  allSubclasses: SubclassDefinition[];
   allSpecies: SpeciesDefinition[];
   allFeats: FeatDefinition[];
   allWeapons: WeaponDefinition[];
+  allSpells: SpellDefinition[];
   canCreateCharacter: boolean;
 
   addCharacter: (character: Character) => { ok: boolean; error?: string };
@@ -85,12 +103,19 @@ interface AppStoreValue {
 
   upsertHomebrewClass: (item: ClassDefinition) => void;
   deleteHomebrewClass: (id: string) => void;
+  upsertHomebrewSubclass: (item: SubclassDefinition) => void;
+  deleteHomebrewSubclass: (id: string) => void;
   upsertHomebrewSpecies: (item: SpeciesDefinition) => void;
   deleteHomebrewSpecies: (id: string) => void;
   upsertHomebrewFeat: (item: FeatDefinition) => void;
   deleteHomebrewFeat: (id: string) => void;
   upsertHomebrewWeapon: (item: WeaponDefinition) => void;
   deleteHomebrewWeapon: (id: string) => void;
+
+  importCompendiumPack: (pack: CompendiumPack) => Promise<void>;
+  toggleCompendiumPack: (packId: string) => Promise<void>;
+  deleteCompendiumPack: (packId: string) => Promise<void>;
+  exportCompendiumPack: (packId: string) => void;
 
   exportCharacterJson: (id: string) => void;
   exportFullBackupJson: () => void;
@@ -131,12 +156,43 @@ function mergeById<T extends { id: string }>(existing: T[], incoming: T[]): T[] 
   return Array.from(map.values());
 }
 
+function mergeCatalogLayers<T extends { id: string }>(...layers: Array<T[] | undefined>): T[] {
+  const map = new Map<string, T>();
+  for (const layer of layers) {
+    if (!layer) continue;
+    for (const item of layer) {
+      map.set(item.id, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
 export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [data, setData] = useState<AppStorageData>(loadInitialData);
+  const [compendiumPacks, setCompendiumPacks] = useState<CompendiumPack[]>([]);
+  const [compendiumsLoaded, setCompendiumsLoaded] = useState(false);
   const [rollMode, setRollMode] = useState<RollMode>('normal');
   const [rollHistory, setRollHistory] = useState<DiceRollEntry[]>([]);
   const [lastRoll, setLastRoll] = useState<DiceRollEntry | null>(null);
   const [rollerOpen, setRollerOpen] = useState(false);
+
+  // Carga no bloqueante de compendios desde IndexedDB
+  useEffect(() => {
+    let active = true;
+    loadCompendiumPacks()
+      .then((packs) => {
+        if (!active) return;
+        setCompendiumPacks(packs);
+        setCompendiumsLoaded(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCompendiumsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -146,10 +202,66 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [data]);
 
-  const allClasses = useMemo(() => [...SRD_CLASSES, ...data.homebrew.classes], [data.homebrew.classes]);
-  const allSpecies = useMemo(() => [...SRD_SPECIES, ...data.homebrew.species], [data.homebrew.species]);
-  const allFeats = useMemo(() => [...SRD_FEATS, ...data.homebrew.feats], [data.homebrew.feats]);
-  const allWeapons = useMemo(() => [...SRD_WEAPONS, ...data.homebrew.weapons], [data.homebrew.weapons]);
+  const activePacks = useMemo(
+    () => compendiumPacks.filter((p) => p.enabled),
+    [compendiumPacks]
+  );
+
+  // Catálogo unificado: 1. SRD 2024 -> 2. Compendios activos (IndexedDB) -> 3. Forja (Homebrew)
+  const allClasses = useMemo(
+    () =>
+      mergeCatalogLayers(
+        SRD_CLASSES,
+        ...activePacks.map((p) => p.classes),
+        data.homebrew.classes
+      ),
+    [activePacks, data.homebrew.classes]
+  );
+
+  const allSubclasses = useMemo(
+    () =>
+      mergeCatalogLayers(
+        SRD_SUBCLASSES,
+        ...activePacks.map((p) => p.subclasses),
+        data.homebrew.subclasses
+      ),
+    [activePacks, data.homebrew.subclasses]
+  );
+
+  const allSpecies = useMemo(
+    () =>
+      mergeCatalogLayers(
+        SRD_SPECIES,
+        ...activePacks.map((p) => p.species),
+        data.homebrew.species
+      ),
+    [activePacks, data.homebrew.species]
+  );
+
+  const allFeats = useMemo(
+    () =>
+      mergeCatalogLayers(
+        SRD_FEATS,
+        ...activePacks.map((p) => p.feats),
+        data.homebrew.feats
+      ),
+    [activePacks, data.homebrew.feats]
+  );
+
+  const allWeapons = useMemo(
+    () =>
+      mergeCatalogLayers(
+        SRD_WEAPONS,
+        ...activePacks.map((p) => p.weapons),
+        data.homebrew.weapons
+      ),
+    [activePacks, data.homebrew.weapons]
+  );
+
+  const allSpells = useMemo(
+    () => mergeCatalogLayers(SRD_SPELLS, ...activePacks.map((p) => p.spells)),
+    [activePacks]
+  );
 
   const canCreateCharacter = data.characters.length < MAX_CHARACTERS;
 
@@ -235,6 +347,32 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }));
   }, []);
 
+  const upsertHomebrewSubclass = useCallback((item: SubclassDefinition) => {
+    const tagged = { ...item, isHomebrew: true };
+    setData((prev) => {
+      const exists = prev.homebrew.subclasses.some((sc) => sc.id === tagged.id);
+      return {
+        ...prev,
+        homebrew: {
+          ...prev.homebrew,
+          subclasses: exists
+            ? prev.homebrew.subclasses.map((sc) => (sc.id === tagged.id ? tagged : sc))
+            : [...prev.homebrew.subclasses, tagged],
+        },
+      };
+    });
+  }, []);
+
+  const deleteHomebrewSubclass = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      homebrew: {
+        ...prev.homebrew,
+        subclasses: prev.homebrew.subclasses.filter((sc) => sc.id !== id),
+      },
+    }));
+  }, []);
+
   const upsertHomebrewSpecies = useCallback((item: SpeciesDefinition) => {
     const tagged = { ...item, isHomebrew: true };
     setData((prev) => {
@@ -312,6 +450,48 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       },
     }));
   }, []);
+
+  // Gestión de Compendios en IndexedDB
+  const importCompendiumPack = useCallback(async (pack: CompendiumPack) => {
+    setCompendiumPacks((prev) => {
+      const exists = prev.some((p) => p.id === pack.id);
+      const next = exists ? prev.map((p) => (p.id === pack.id ? pack : p)) : [...prev, pack];
+      void saveCompendiumPacks(next);
+      return next;
+    });
+  }, []);
+
+  const toggleCompendiumPack = useCallback(async (packId: string) => {
+    setCompendiumPacks((prev) => {
+      const next = prev.map((p) => (p.id === packId ? { ...p, enabled: !p.enabled } : p));
+      void saveCompendiumPacks(next);
+      return next;
+    });
+  }, []);
+
+  const deleteCompendiumPack = useCallback(async (packId: string) => {
+    setCompendiumPacks((prev) => {
+      const next = prev.filter((p) => p.id !== packId);
+      void saveCompendiumPacks(next);
+      return next;
+    });
+  }, []);
+
+  const exportCompendiumPack = useCallback(
+    (packId: string) => {
+      const found = compendiumPacks.find((p) => p.id === packId);
+      if (!found) return;
+      const slug =
+        found.name
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'compendio';
+      triggerCompendiumDownload(`compendio-${slug}.json`, found);
+    },
+    [compendiumPacks]
+  );
 
   const exportCharacterJson = useCallback(
     (id: string) => {
@@ -414,6 +594,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   incomingHomebrew.classes.map((x) => ({ ...x, isHomebrew: true }))
                 )
               : prev.homebrew.classes,
+            subclasses: incomingHomebrew?.subclasses
+              ? mergeById(
+                  prev.homebrew.subclasses,
+                  incomingHomebrew.subclasses.map((x) => ({ ...x, isHomebrew: true }))
+                )
+              : prev.homebrew.subclasses,
             species: incomingHomebrew?.species
               ? mergeById(
                   prev.homebrew.species,
@@ -444,6 +630,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (incomingHomebrew) {
           hbCount =
             (incomingHomebrew.classes?.length ?? 0) +
+            (incomingHomebrew.subclasses?.length ?? 0) +
             (incomingHomebrew.species?.length ?? 0) +
             (incomingHomebrew.feats?.length ?? 0) +
             (incomingHomebrew.weapons?.length ?? 0);
@@ -498,10 +685,14 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const value: AppStoreValue = {
     characters: data.characters,
     homebrew: data.homebrew,
+    compendiumPacks,
+    compendiumsLoaded,
     allClasses,
+    allSubclasses,
     allSpecies,
     allFeats,
     allWeapons,
+    allSpells,
     canCreateCharacter,
     addCharacter,
     updateCharacter,
@@ -509,12 +700,18 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     deleteCharacter,
     upsertHomebrewClass,
     deleteHomebrewClass,
+    upsertHomebrewSubclass,
+    deleteHomebrewSubclass,
     upsertHomebrewSpecies,
     deleteHomebrewSpecies,
     upsertHomebrewFeat,
     deleteHomebrewFeat,
     upsertHomebrewWeapon,
     deleteHomebrewWeapon,
+    importCompendiumPack,
+    toggleCompendiumPack,
+    deleteCompendiumPack,
+    exportCompendiumPack,
     exportCharacterJson,
     exportFullBackupJson,
     exportHomebrewJson,
@@ -538,4 +735,31 @@ export function useAppStore(): AppStoreValue {
   const ctx = useContext(AppStoreContext);
   if (!ctx) throw new Error('useAppStore debe usarse dentro de AppStoreProvider');
   return ctx;
+}
+
+/**
+ * Hook dedicado al Catálogo Unificado (SRD 2024 + Compendios activos en IndexedDB + Forja).
+ */
+export function useCatalog() {
+  const {
+    allClasses,
+    allSubclasses,
+    allSpecies,
+    allFeats,
+    allWeapons,
+    allSpells,
+    compendiumPacks,
+    compendiumsLoaded,
+  } = useAppStore();
+
+  return {
+    classes: allClasses,
+    subclasses: allSubclasses,
+    species: allSpecies,
+    feats: allFeats,
+    weapons: allWeapons,
+    spells: allSpells,
+    compendiumPacks,
+    compendiumsLoaded,
+  };
 }

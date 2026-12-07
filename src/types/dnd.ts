@@ -1,4 +1,5 @@
 export const SCHEMA_VERSION = 1 as const;
+export const COMPENDIUM_SCHEMA_VERSION = 1 as const;
 export const MAX_CHARACTERS = 3 as const;
 
 export type AbilityKey = 'fue' | 'des' | 'con' | 'int' | 'sab' | 'car';
@@ -66,6 +67,8 @@ export interface PassiveModifiers {
   saveProficiency?: AbilityKey;
 }
 
+export type Modifier = PassiveModifiers;
+
 export interface ClassFeature {
   level: number;
   name: string;
@@ -76,6 +79,7 @@ export interface ClassDefinition {
   id: string;
   name: string;
   isHomebrew?: boolean;
+  sourcePackId?: string;
   description: string;
   hitDie: HitDieSize;
   primaryAbilities: AbilityKey[];
@@ -99,15 +103,49 @@ export interface TraitItem {
   description: string;
 }
 
+export type Feature = TraitItem;
+
+export interface SubclassDefinition {
+  id: string;
+  classId: string;
+  name: string;
+  isHomebrew?: boolean;
+  sourcePackId?: string;
+  description: string;
+  featuresByLevel: Record<number, Feature[]>;
+  alwaysPreparedSpells?: Record<number, string[]>;
+  modifiers?: PassiveModifiers;
+}
+
+export type Subclass = SubclassDefinition;
+
+export interface InnateSpellGrant {
+  unlockLevel: number;
+  spellNameOrId: string;
+}
+
+export interface SpeciesLineage {
+  id: string;
+  name: string;
+  description: string;
+  speedOverride?: number;
+  darkvisionOverride?: number;
+  innateSpells?: InnateSpellGrant[];
+  features?: Feature[];
+  modifiers?: PassiveModifiers;
+}
+
 export interface SpeciesDefinition {
   id: string;
   name: string;
   isHomebrew?: boolean;
+  sourcePackId?: string;
   size: 'Pequeño' | 'Mediano' | 'Grande' | 'Pequeño o Mediano';
   speed: number;
   darkvision: number;
   description: string;
   traits: TraitItem[];
+  lineages?: SpeciesLineage[];
   extraOriginFeat?: boolean;
   modifiers?: PassiveModifiers;
 }
@@ -128,6 +166,7 @@ export interface FeatDefinition {
   id: string;
   name: string;
   isHomebrew?: boolean;
+  sourcePackId?: string;
   category: FeatCategory;
   prerequisite?: string;
   description: string;
@@ -140,6 +179,7 @@ export interface WeaponDefinition {
   id: string;
   name: string;
   isHomebrew?: boolean;
+  sourcePackId?: string;
   category: WeaponCategory;
   damageDice: string;
   damageType: string;
@@ -164,6 +204,8 @@ export interface ArmorDefinition {
 export interface SpellDefinition {
   id: string;
   name: string;
+  isHomebrew?: boolean;
+  sourcePackId?: string;
   level: number; // 0 = Truco, 1-9 = Nivel de conjuro
   school: string;
   castingTime: string;
@@ -175,6 +217,7 @@ export interface SpellDefinition {
   classes: string[]; // class IDs
   description: string;
   damageOrEffect?: string;
+  higherLevels?: string;
 }
 
 export interface CharacterWeapon {
@@ -208,6 +251,29 @@ export interface CharacterSpell {
   prepared: boolean;
   description: string;
   damageOrEffect?: string;
+  higherLevels?: string;
+}
+
+export type SpellGrantOrigin = 'always-prepared' | 'innate';
+
+export interface DerivedGrantedSpell {
+  id: string;
+  spellId?: string;
+  name: string;
+  level: number;
+  school: string;
+  castingTime: string;
+  range: string;
+  components: string;
+  duration: string;
+  concentration: boolean;
+  ritual: boolean;
+  description: string;
+  damageOrEffect?: string;
+  higherLevels?: string;
+  origin: SpellGrantOrigin;
+  originLabel: string;
+  unlockLevel: number;
 }
 
 export interface InventoryItem {
@@ -231,7 +297,7 @@ export interface SelectedFeat {
 export interface FeatureEntry {
   id: string;
   name: string;
-  source: 'clase' | 'especie' | 'trasfondo' | 'dote' | 'personalizado';
+  source: 'clase' | 'subclase' | 'especie' | 'linaje' | 'trasfondo' | 'dote' | 'personalizado';
   level?: number;
   description: string;
 }
@@ -256,8 +322,11 @@ export interface Character {
   portrait?: string;
   speciesId: string;
   speciesName: string;
+  lineageId?: string;
+  lineageName?: string;
   classId: string;
   className: string;
+  subclassId?: string;
   subclassName: string;
   backgroundId: string;
   backgroundName: string;
@@ -325,9 +394,27 @@ export interface Character {
 
 export interface HomebrewCatalog {
   classes: ClassDefinition[];
+  subclasses: SubclassDefinition[];
   species: SpeciesDefinition[];
   feats: FeatDefinition[];
   weapons: WeaponDefinition[];
+}
+
+export interface CompendiumPack {
+  compendiumSchemaVersion: typeof COMPENDIUM_SCHEMA_VERSION;
+  id: string;
+  name: string;
+  version: string;
+  author?: string;
+  description?: string;
+  enabled: boolean;
+  importedAt?: string;
+  classes?: ClassDefinition[];
+  subclasses?: SubclassDefinition[];
+  species?: SpeciesDefinition[];
+  feats?: FeatDefinition[];
+  weapons?: WeaponDefinition[];
+  spells?: SpellDefinition[];
 }
 
 export interface AppStorageData {
@@ -370,6 +457,7 @@ export interface DerivedCharacterStats {
   armorClass: number;
   acBreakdown: string;
   speed: number;
+  darkvision: number;
   hpMax: number;
   hpBreakdown: string;
   hitDie: HitDieSize;
@@ -385,4 +473,7 @@ export interface DerivedCharacterStats {
   totalWeight: number;
   carryingCapacity: number;
   resolvedFeatures: FeatureEntry[];
+  activeSubclass: SubclassDefinition | null;
+  activeLineage: SpeciesLineage | null;
+  grantedSpells: DerivedGrantedSpell[];
 }

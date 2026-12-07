@@ -1,18 +1,39 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Download, Hammer, Pencil, Plus, Trash2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Database,
+  Download,
+  FileJson,
+  Hammer,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { ABILITY_KEYS, ABILITY_LABELS, DAMAGE_TYPES, SKILLS_LIST, WEAPON_MASTERIES } from '../data/constants';
+import {
+  createCompendiumTemplate,
+  formatCompendiumCounts,
+  getCompendiumCounts,
+  triggerCompendiumDownload,
+  validateCompendiumJson,
+  type CompendiumCounts,
+} from '../engine/compendiumDb';
 import { generateId } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
 import type {
   AbilityKey,
   ClassDefinition,
   ClassFeature,
+  CompendiumPack,
   FeatCategory,
   FeatDefinition,
   HitDieSize,
   SkillKey,
   SpeciesDefinition,
   SpellcastingType,
+  SubclassDefinition,
   TraitItem,
   WeaponAttackAbility,
   WeaponCategory,
@@ -20,7 +41,7 @@ import type {
   WeaponMasteryId,
 } from '../types/dnd';
 
-type ForgeTab = 'classes' | 'species' | 'feats' | 'weapons';
+type ForgeTab = 'classes' | 'subclasses' | 'species' | 'feats' | 'weapons' | 'compendiums';
 
 interface ForgePageProps {
   onBack: () => void;
@@ -29,19 +50,29 @@ interface ForgePageProps {
 export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
   const {
     homebrew,
+    allClasses,
+    compendiumPacks,
+    compendiumsLoaded,
     upsertHomebrewClass,
     deleteHomebrewClass,
+    upsertHomebrewSubclass,
+    deleteHomebrewSubclass,
     upsertHomebrewSpecies,
     deleteHomebrewSpecies,
     upsertHomebrewFeat,
     deleteHomebrewFeat,
     upsertHomebrewWeapon,
     deleteHomebrewWeapon,
+    importCompendiumPack,
+    toggleCompendiumPack,
+    deleteCompendiumPack,
+    exportCompendiumPack,
     exportHomebrewJson,
   } = useAppStore();
 
   const [tab, setTab] = useState<ForgeTab>('classes');
   const [editingClass, setEditingClass] = useState<ClassDefinition | null>(null);
+  const [editingSubclass, setEditingSubclass] = useState<SubclassDefinition | null>(null);
   const [editingSpecies, setEditingSpecies] = useState<SpeciesDefinition | null>(null);
   const [editingFeat, setEditingFeat] = useState<FeatDefinition | null>(null);
   const [editingWeapon, setEditingWeapon] = useState<WeaponDefinition | null>(null);
@@ -64,6 +95,21 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
       asiLevels: [4, 8, 12, 16, 19],
       startingEquipment: [],
       features: [{ level: 1, name: '', description: '' }],
+    });
+  };
+
+  const startNewSubclass = () => {
+    setEditingSubclass({
+      id: generateId('hb_sub'),
+      classId: allClasses[0]?.id ?? 'guerrero',
+      name: '',
+      isHomebrew: true,
+      description: '',
+      featuresByLevel: {
+        3: [{ name: '', description: '' }],
+      },
+      alwaysPreparedSpells: {},
+      modifiers: {},
     });
   };
 
@@ -129,7 +175,7 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
                 <h1 className="sheet-title text-lg truncate">Forja (Contenido Propio)</h1>
               </div>
               <p className="text-xs text-ink-secondary truncate">
-                Clases, especies, dotes y armas personalizadas
+                Clases, subclases, especies, dotes, armas y compendios JSON
               </p>
             </div>
           </div>
@@ -148,13 +194,15 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
 
       <main className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
         {/* Selector de categoría */}
-        <div className="grid grid-cols-4 border-2 border-ink bg-paper-pure">
+        <div className="grid grid-cols-3 sm:grid-cols-6 border-2 border-ink bg-paper-pure">
           {(
             [
               { id: 'classes', label: 'Clases', count: homebrew.classes.length },
+              { id: 'subclasses', label: 'Subclases', count: homebrew.subclasses.length },
               { id: 'species', label: 'Especies', count: homebrew.species.length },
               { id: 'feats', label: 'Dotes', count: homebrew.feats.length },
               { id: 'weapons', label: 'Armas', count: homebrew.weapons.length },
+              { id: 'compendiums', label: 'Compendios', count: compendiumPacks.length },
             ] as const
           ).map((item, idx) => (
             <button
@@ -163,16 +211,19 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
               onClick={() => {
                 setTab(item.id);
                 setEditingClass(null);
+                setEditingSubclass(null);
                 setEditingSpecies(null);
                 setEditingFeat(null);
                 setEditingWeapon(null);
               }}
-              className={`min-h-[48px] px-1 py-2 text-xs font-bold uppercase tracking-wide flex flex-col items-center justify-center ${
-                idx > 0 ? 'border-l border-ink' : ''
-              } ${tab === item.id ? 'bg-ink text-white' : 'bg-paper-pure text-ink hover:bg-paper-muted'}`}
+              className={`min-h-[48px] px-1 py-2 text-[11px] font-bold uppercase tracking-wide flex flex-col items-center justify-center border-ink ${
+                idx % 3 !== 0 ? 'border-l' : ''
+              } ${idx >= 3 ? 'border-t sm:border-t-0 sm:border-l' : ''} ${
+                tab === item.id ? 'bg-ink text-white' : 'bg-paper-pure text-ink hover:bg-paper-muted'
+              }`}
             >
-              <span>{item.label}</span>
-              <span className={`font-mono text-[11px] ${tab === item.id ? 'text-crimson-soft' : 'text-ink-muted'}`}>
+              <span className="truncate max-w-full">{item.label}</span>
+              <span className={`font-mono text-[10px] ${tab === item.id ? 'text-crimson-soft' : 'text-ink-muted'}`}>
                 ({item.count})
               </span>
             </button>
@@ -241,6 +292,79 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
             onSave={(cls) => {
               upsertHomebrewClass(cls);
               setEditingClass(null);
+            }}
+          />
+        )}
+
+        {/* === SUBCLASES === */}
+        {tab === 'subclasses' && !editingSubclass && (
+          <div className="space-y-3">
+            <button type="button" onClick={startNewSubclass} className="btn-primary w-full">
+              <Plus className="w-5 h-5" />
+              Crear Nueva Subclase (Nivel 3)
+            </button>
+
+            {homebrew.subclasses.length === 0 ? (
+              <div className="sheet-box p-6 text-center text-sm text-ink-secondary">
+                Aún no has forjado ninguna subclase propia. Aparecerán automáticamente al crear personajes de nivel 3+, al subir a nivel 3 y en Edición Libre.
+              </div>
+            ) : (
+              homebrew.subclasses.map((sc) => {
+                const parentClass = allClasses.find((c) => c.id === sc.classId);
+                const featCount = Object.values(sc.featuresByLevel).reduce(
+                  (sum, arr) => sum + arr.length,
+                  0
+                );
+                return (
+                  <div key={sc.id} className="sheet-box p-4 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="sheet-title text-base">{sc.name}</h3>
+                        <span className="font-mono text-xs px-1.5 py-0.5 border border-ink bg-paper-muted">
+                          {parentClass?.name ?? sc.classId}
+                        </span>
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                          Forja
+                        </span>
+                      </div>
+                      <p className="text-xs text-ink-secondary mt-1">
+                        {featCount} {featCount === 1 ? 'rasgo' : 'rasgos'} configurados
+                      </p>
+                      {sc.description && <p className="text-xs text-ink mt-1.5">{sc.description}</p>}
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setEditingSubclass(sc)}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-ink bg-paper-pure hover:bg-paper-muted"
+                        aria-label="Editar subclase"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteHomebrewSubclass(sc.id)}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-crimson text-crimson bg-paper-pure hover:bg-crimson-soft"
+                        aria-label="Eliminar subclase"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {tab === 'subclasses' && editingSubclass && (
+          <SubclassEditor
+            value={editingSubclass}
+            allClasses={allClasses}
+            onCancel={() => setEditingSubclass(null)}
+            onSave={(sc) => {
+              upsertHomebrewSubclass(sc);
+              setEditingSubclass(null);
             }}
           />
         )}
@@ -430,6 +554,18 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
               upsertHomebrewWeapon(wp);
               setEditingWeapon(null);
             }}
+          />
+        )}
+
+        {/* === COMPENDIOS JSON (INDEXEDDB) === */}
+        {tab === 'compendiums' && (
+          <CompendiumsPanel
+            packs={compendiumPacks}
+            loaded={compendiumsLoaded}
+            onImport={importCompendiumPack}
+            onToggle={toggleCompendiumPack}
+            onDelete={deleteCompendiumPack}
+            onExport={exportCompendiumPack}
           />
         )}
       </main>
@@ -1210,5 +1346,563 @@ const WeaponEditor: React.FC<{
         </button>
       </div>
     </form>
+  );
+};
+
+/* =================== EDITOR DE SUBCLASE (FORJA) =================== */
+
+const SubclassEditor: React.FC<{
+  value: SubclassDefinition;
+  allClasses: ClassDefinition[];
+  onSave: (v: SubclassDefinition) => void;
+  onCancel: () => void;
+}> = ({ value, allClasses, onSave, onCancel }) => {
+  const [name, setName] = useState(value.name);
+  const [classId, setClassId] = useState(value.classId || allClasses[0]?.id || 'guerrero');
+  const [description, setDescription] = useState(value.description);
+  const [hpPerLevel, setHpPerLevel] = useState(value.modifiers?.hpPerLevel ?? 0);
+  const [acBonus, setAcBonus] = useState(value.modifiers?.acBonus ?? 0);
+  const [speedBonus, setSpeedBonus] = useState(value.modifiers?.speedBonus ?? 0);
+  const [initiativeBonus, setInitiativeBonus] = useState(value.modifiers?.initiativeBonus ?? 0);
+
+  const [featureRows, setFeatureRows] = useState<Array<{ level: number; name: string; description: string }>>(() => {
+    const rows: Array<{ level: number; name: string; description: string }> = [];
+    Object.entries(value.featuresByLevel).forEach(([lvlStr, items]) => {
+      const lvl = Number(lvlStr) || 3;
+      items.forEach((f) => rows.push({ level: lvl, name: f.name, description: f.description }));
+    });
+    return rows.length > 0 ? rows : [{ level: 3, name: '', description: '' }];
+  });
+
+  const [spellRows, setSpellRows] = useState<Array<{ level: number; spellsText: string }>>(() => {
+    const rows: Array<{ level: number; spellsText: string }> = [];
+    if (value.alwaysPreparedSpells) {
+      Object.entries(value.alwaysPreparedSpells).forEach(([lvlStr, list]) => {
+        rows.push({ level: Number(lvlStr) || 3, spellsText: list.join(', ') });
+      });
+    }
+    return rows;
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+
+    const featuresByLevel: Record<number, TraitItem[]> = {};
+    featureRows
+      .filter((r) => r.name.trim())
+      .forEach((r) => {
+        const lvl = Math.max(1, Math.min(20, r.level || 3));
+        if (!featuresByLevel[lvl]) featuresByLevel[lvl] = [];
+        featuresByLevel[lvl].push({ name: r.name.trim(), description: r.description.trim() });
+      });
+
+    const alwaysPreparedSpells: Record<number, string[]> = {};
+    spellRows.forEach((r) => {
+      const items = r.spellsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (items.length > 0) {
+        const lvl = Math.max(1, Math.min(20, r.level || 3));
+        alwaysPreparedSpells[lvl] = [...(alwaysPreparedSpells[lvl] ?? []), ...items];
+      }
+    });
+
+    const modifiers =
+      hpPerLevel || acBonus || speedBonus || initiativeBonus
+        ? {
+            ...(hpPerLevel ? { hpPerLevel } : {}),
+            ...(acBonus ? { acBonus } : {}),
+            ...(speedBonus ? { speedBonus } : {}),
+            ...(initiativeBonus ? { initiativeBonus } : {}),
+          }
+        : undefined;
+
+    onSave({
+      ...value,
+      name: name.trim(),
+      classId,
+      description: description.trim(),
+      featuresByLevel,
+      alwaysPreparedSpells:
+        Object.keys(alwaysPreparedSpells).length > 0 ? alwaysPreparedSpells : undefined,
+      modifiers,
+      isHomebrew: true,
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="sheet-box p-4 space-y-4">
+      <h2 className="sheet-title text-lg border-b border-ink pb-2">Editor de Subclase (Nivel 3)</h2>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="sheet-label block mb-1">Nombre de la Subclase *</label>
+          <input
+            className="paper-input"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ej. Caballero Rúnico, Colegio de las Espadas..."
+          />
+        </div>
+        <div>
+          <label className="sheet-label block mb-1">Clase Padre *</label>
+          <select
+            className="paper-select"
+            value={classId}
+            onChange={(e) => setClassId(e.target.value)}
+          >
+            {allClasses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label className="sheet-label block mb-1">Descripción</label>
+        <textarea
+          className="paper-textarea"
+          rows={2}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Resumen temático y mecánico de la subclase..."
+        />
+      </div>
+
+      {/* Modificadores pasivos opcionales */}
+      <div className="border-t border-ink-rule pt-3 space-y-2">
+        <span className="sheet-label block">Modificadores Pasivos (Opcionales)</span>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <label className="text-xs">
+            <span className="block font-bold mb-1">PG / Nivel</span>
+            <input
+              type="number"
+              className="paper-input font-mono text-center"
+              value={hpPerLevel}
+              onChange={(e) => setHpPerLevel(Number(e.target.value) || 0)}
+            />
+          </label>
+          <label className="text-xs">
+            <span className="block font-bold mb-1">Bono CA</span>
+            <input
+              type="number"
+              className="paper-input font-mono text-center"
+              value={acBonus}
+              onChange={(e) => setAcBonus(Number(e.target.value) || 0)}
+            />
+          </label>
+          <label className="text-xs">
+            <span className="block font-bold mb-1">Vel. (pies)</span>
+            <input
+              type="number"
+              step={5}
+              className="paper-input font-mono text-center"
+              value={speedBonus}
+              onChange={(e) => setSpeedBonus(Number(e.target.value) || 0)}
+            />
+          </label>
+          <label className="text-xs">
+            <span className="block font-bold mb-1">Iniciativa</span>
+            <input
+              type="number"
+              className="paper-input font-mono text-center"
+              value={initiativeBonus}
+              onChange={(e) => setInitiativeBonus(Number(e.target.value) || 0)}
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Rasgos por nivel */}
+      <div className="space-y-2 border-t border-ink-rule pt-3">
+        <div className="flex items-center justify-between">
+          <label className="sheet-label">Rasgos de Subclase por Nivel</label>
+          <button
+            type="button"
+            onClick={() =>
+              setFeatureRows((prev) => [...prev, { level: 6, name: '', description: '' }])
+            }
+            className="btn-paper-thin text-xs"
+          >
+            <Plus className="w-4 h-4" /> Añadir rasgo
+          </button>
+        </div>
+
+        {featureRows.map((row, idx) => (
+          <div key={idx} className="p-3 border border-ink bg-paper space-y-2">
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min={3}
+                max={20}
+                className="w-20 min-h-[44px] px-2 border-2 border-ink bg-paper-pure font-mono text-center"
+                value={row.level}
+                onChange={(e) =>
+                  setFeatureRows((prev) =>
+                    prev.map((r, i) =>
+                      i === idx
+                        ? { ...r, level: Math.max(1, Math.min(20, Number(e.target.value) || 3)) }
+                        : r
+                    )
+                  )
+                }
+                aria-label="Nivel del rasgo"
+              />
+              <input
+                className="paper-input flex-1"
+                value={row.name}
+                onChange={(e) =>
+                  setFeatureRows((prev) =>
+                    prev.map((r, i) => (i === idx ? { ...r, name: e.target.value } : r))
+                  )
+                }
+                placeholder="Nombre del rasgo"
+              />
+              <button
+                type="button"
+                onClick={() => setFeatureRows((prev) => prev.filter((_, i) => i !== idx))}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-crimson text-crimson bg-paper-pure"
+                aria-label="Quitar rasgo"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              className="paper-textarea text-sm"
+              rows={2}
+              value={row.description}
+              onChange={(e) =>
+                setFeatureRows((prev) =>
+                  prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r))
+                )
+              }
+              placeholder="Descripción mecánica del rasgo..."
+            />
+          </div>
+        ))}
+      </div>
+
+      {/* Conjuros siempre preparados por nivel */}
+      <div className="space-y-2 border-t border-ink-rule pt-3">
+        <div className="flex items-center justify-between">
+          <label className="sheet-label">Conjuros Siempre Preparados (Opcional)</label>
+          <button
+            type="button"
+            onClick={() => setSpellRows((prev) => [...prev, { level: 3, spellsText: '' }])}
+            className="btn-paper-thin text-xs"
+          >
+            <Plus className="w-4 h-4" /> Añadir nivel
+          </button>
+        </div>
+
+        {spellRows.map((row, idx) => (
+          <div key={idx} className="flex gap-2 items-center">
+            <input
+              type="number"
+              min={3}
+              max={20}
+              className="w-20 min-h-[42px] px-2 border-2 border-ink bg-paper-pure font-mono text-center text-sm"
+              value={row.level}
+              onChange={(e) =>
+                setSpellRows((prev) =>
+                  prev.map((r, i) =>
+                    i === idx ? { ...r, level: Math.max(1, Math.min(20, Number(e.target.value) || 3)) } : r
+                  )
+                )
+              }
+              aria-label="Nivel de desbloqueo"
+            />
+            <input
+              className="paper-input flex-1 text-sm"
+              value={row.spellsText}
+              onChange={(e) =>
+                setSpellRows((prev) =>
+                  prev.map((r, i) => (i === idx ? { ...r, spellsText: e.target.value } : r))
+                )
+              }
+              placeholder="Nombres o IDs separados por coma (ej. Escudo, Paso Brumoso)"
+            />
+            <button
+              type="button"
+              onClick={() => setSpellRows((prev) => prev.filter((_, i) => i !== idx))}
+              className="min-w-[42px] min-h-[42px] flex items-center justify-center border border-crimson text-crimson bg-paper-pure"
+              aria-label="Quitar fila"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex gap-2 pt-2">
+        <button type="button" onClick={onCancel} className="btn-paper flex-1">
+          Cancelar
+        </button>
+        <button type="submit" className="btn-primary flex-1">
+          Guardar Subclase
+        </button>
+      </div>
+    </form>
+  );
+};
+
+/* =================== GESTIÓN DE COMPENDIOS JSON (INDEXEDDB) =================== */
+
+const CompendiumsPanel: React.FC<{
+  packs: CompendiumPack[];
+  loaded: boolean;
+  onImport: (pack: CompendiumPack) => Promise<void>;
+  onToggle: (packId: string) => Promise<void>;
+  onDelete: (packId: string) => Promise<void>;
+  onExport: (packId: string) => void;
+}> = ({ packs, loaded, onImport, onToggle, onDelete, onExport }) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [preview, setPreview] = useState<{ pack: CompendiumPack; counts: CompendiumCounts } | null>(
+    null
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setSuccessMsg(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = validateCompendiumJson(String(reader.result ?? ''));
+      if (res.ok) {
+        setPreview({ pack: res.pack, counts: res.counts });
+      } else {
+        setPreview(null);
+        setError(res.error);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleConfirmImport = async () => {
+    if (!preview) return;
+    setSaving(true);
+    await onImport(preview.pack);
+    setSaving(false);
+    setSuccessMsg(
+      `Compendio "${preview.pack.name}" guardado en IndexedDB (${formatCompendiumCounts(
+        preview.counts
+      )}).`
+    );
+    setPreview(null);
+  };
+
+  const handleDownloadTemplate = () => {
+    triggerCompendiumDownload('plantilla-compendio-dnd2024.json', createCompendiumTemplate());
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Acciones principales: Importar + Descargar plantilla */}
+      <div className="sheet-box p-4 space-y-3">
+        <div className="flex items-start gap-2.5">
+          <Database className="w-5 h-5 text-crimson shrink-0 mt-0.5" />
+          <div>
+            <h2 className="sheet-title text-base">Compendios JSON (IndexedDB)</h2>
+            <p className="text-xs text-ink-secondary mt-0.5">
+              Importa paquetes grandes de subclases, especies con linajes, dotes, armas y conjuros sin ocupar espacio en <code>localStorage</code>.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="btn-primary w-full"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Importar Compendio (.json)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadTemplate}
+            className="btn-paper w-full"
+          >
+            <FileJson className="w-4 h-4 text-crimson" />
+            <span>Descargar plantilla JSON</span>
+          </button>
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+
+        {error && (
+          <div className="p-3 border-2 border-crimson bg-crimson-soft text-xs font-semibold text-crimson-dark">
+            {error}
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="p-3 border-2 border-ink bg-paper text-xs font-semibold flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-crimson shrink-0" />
+              {successMsg}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSuccessMsg(null)}
+              className="underline text-[11px] shrink-0"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
+
+        {/* Vista previa antes de confirmar importación */}
+        {preview && (
+          <div className="border-2 border-crimson bg-crimson-soft/30 p-3.5 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="sheet-label text-crimson">Vista Previa de Importación</p>
+                <h3 className="sheet-title text-base">{preview.pack.name}</h3>
+                <p className="text-xs text-ink-secondary">
+                  ID: <span className="font-mono">{preview.pack.id}</span> · v{preview.pack.version}
+                  {preview.pack.author ? ` · por ${preview.pack.author}` : ''}
+                </p>
+              </div>
+            </div>
+
+            {preview.pack.description && (
+              <p className="text-xs text-ink">{preview.pack.description}</p>
+            )}
+
+            <div className="bg-paper-pure border border-ink p-2.5 text-xs">
+              <p className="font-bold text-ink">Contenido detectado:</p>
+              <p className="font-mono text-crimson font-bold mt-0.5">
+                {formatCompendiumCounts(preview.counts)}
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPreview(null)}
+                className="btn-paper-thin flex-1 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleConfirmImport}
+                className="btn-primary flex-1 text-xs min-h-[42px]"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{saving ? 'Guardando...' : 'Confirmar Importación'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Lista de compendios instalados */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between border-b-2 border-ink pb-1">
+          <h3 className="sheet-title text-sm uppercase tracking-wider">
+            Compendios Instalados ({packs.length})
+          </h3>
+          {!loaded && <span className="text-xs text-ink-secondary">Cargando IndexedDB...</span>}
+        </div>
+
+        {packs.length === 0 ? (
+          <div className="sheet-box p-6 text-center text-sm text-ink-secondary">
+            No tienes compendios instalados. Descarga la plantilla JSON para crear tu primer paquete o importa uno existente.
+          </div>
+        ) : (
+          packs.map((pack) => {
+            const counts = getCompendiumCounts(pack);
+            return (
+              <div
+                key={pack.id}
+                className={`sheet-box p-4 space-y-2.5 transition-opacity ${
+                  pack.enabled ? '' : 'opacity-75 bg-paper-muted/50'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="sheet-title text-base truncate">{pack.name}</h4>
+                      <span className="font-mono text-[11px] px-1.5 py-0.5 border border-ink bg-paper">
+                        v{pack.version}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold uppercase px-1.5 py-0.5 ${
+                          pack.enabled ? 'bg-crimson text-white' : 'bg-ink text-white'
+                        }`}
+                      >
+                        {pack.enabled ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </div>
+                    {pack.author && (
+                      <p className="text-[11px] text-ink-secondary mt-0.5">Autor: {pack.author}</p>
+                    )}
+                    {pack.description && (
+                      <p className="text-xs text-ink mt-1">{pack.description}</p>
+                    )}
+                    <p className="font-mono text-xs text-ink-secondary mt-1.5">
+                      {formatCompendiumCounts(counts)}
+                    </p>
+                  </div>
+
+                  {/* Interruptor Activar / Desactivar */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={pack.enabled}
+                    aria-label={pack.enabled ? `Desactivar ${pack.name}` : `Activar ${pack.name}`}
+                    onClick={() => void onToggle(pack.id)}
+                    className={`w-12 h-7 border-2 border-ink p-0.5 flex items-center shrink-0 transition-colors ${
+                      pack.enabled ? 'bg-crimson justify-end' : 'bg-paper justify-start'
+                    }`}
+                  >
+                    <span className="w-5 h-5 bg-paper-pure border border-ink block" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-ink-rule">
+                  <button
+                    type="button"
+                    onClick={() => onExport(pack.id)}
+                    className="btn-paper-thin text-xs min-h-[38px] px-3"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Exportar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onDelete(pack.id)}
+                    className="min-h-[38px] px-3 border-2 border-crimson text-crimson bg-paper-pure hover:bg-crimson-soft text-xs font-bold flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Eliminar</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </section>
+    </div>
   );
 };

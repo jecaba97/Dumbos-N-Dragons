@@ -37,8 +37,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     characters,
     homebrew,
     allClasses,
+    allSubclasses,
     allSpecies,
     allFeats,
+    allSpells,
     canCreateCharacter,
     deleteCharacter,
     exportCharacterJson,
@@ -52,6 +54,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const homebrewTotal =
     homebrew.classes.length +
+    homebrew.subclasses.length +
     homebrew.species.length +
     homebrew.feats.length +
     homebrew.weapons.length;
@@ -205,7 +208,14 @@ export const HomePage: React.FC<HomePageProps> = ({
           ) : (
             <div className="space-y-3">
               {characters.map((char) => {
-                const stats = computeCharacterStats(char, allClasses, allSpecies, allFeats);
+                const stats = computeCharacterStats(
+                  char,
+                  allClasses,
+                  allSpecies,
+                  allFeats,
+                  allSubclasses,
+                  allSpells
+                );
                 return (
                   <button
                     key={char.id}
@@ -234,8 +244,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                             )}
                           </div>
                           <p className="text-sm text-ink-secondary mt-0.5 truncate">
-                            {char.speciesName} · <span className="font-semibold text-ink">{char.className}</span>
-                            {char.subclassName ? ` (${char.subclassName})` : ''}
+                            {char.speciesName}
+                            {char.lineageName ? ` (${char.lineageName})` : ''} ·{' '}
+                            <span className="font-semibold text-ink">{char.className}</span>
+                            {char.subclassName ? ` · ${char.subclassName}` : ''}
                           </p>
                           <p className="text-xs text-ink-muted mt-0.5 truncate">
                             Trasfondo: {char.backgroundName || 'Personalizado'}

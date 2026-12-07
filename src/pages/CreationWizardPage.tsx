@@ -14,7 +14,6 @@ import {
   STANDARD_ARRAY,
 } from '../data/constants';
 import { SRD_ARMORS } from '../data/equipment';
-import { SRD_SPELLS } from '../data/spells';
 import {
   calculatePointBuySpent,
   computeCharacterStats,
@@ -25,6 +24,7 @@ import {
   formatSigned,
   generateId,
   getAverageHpGain,
+  resolveSpellFromCatalog,
 } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
 import type {
@@ -58,20 +58,22 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
   onBack,
   onComplete,
 }) => {
-  const { allClasses, allSpecies, allFeats, allWeapons } = useAppStore();
+  const { allClasses, allSubclasses, allSpecies, allFeats, allWeapons, allSpells } = useAppStore();
 
   const [step, setStep] = useState(0);
 
-  // Paso 1: Identidad y Especie
+  // Paso 1: Identidad, Especie y Linaje
   const [name, setName] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [portrait, setPortrait] = useState<string | undefined>(undefined);
   const [alignment, setAlignment] = useState(ALIGNMENTS[1]);
   const [speciesId, setSpeciesId] = useState(allSpecies[0]?.id ?? 'humano');
+  const [lineageId, setLineageId] = useState<string>('');
 
-  // Paso 2: Clase y Nivel
+  // Paso 2: Clase, Nivel y Subclase (si nivel >= 3)
   const [classId, setClassId] = useState(allClasses[6]?.id ?? allClasses[0]?.id ?? 'guerrero');
   const [level, setLevel] = useState(1);
+  const [subclassId, setSubclassId] = useState<string>('');
   const [classSkills, setClassSkills] = useState<SkillKey[]>([]);
 
   // Paso 3: Trasfondo y Atributos (Reglas 2024)
@@ -103,6 +105,19 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
   const selectedSpecies = allSpecies.find((s) => s.id === speciesId) ?? allSpecies[0];
   const selectedClass = allClasses.find((c) => c.id === classId) ?? allClasses[0];
   const selectedBg = SRD_BACKGROUNDS.find((b) => b.id === backgroundId) ?? SRD_BACKGROUNDS[0];
+
+  const availableLineages = selectedSpecies?.lineages ?? [];
+  const effectiveLineage =
+    availableLineages.find((l) => l.id === lineageId) ?? availableLineages[0] ?? null;
+
+  const availableSubclasses = useMemo(
+    () => allSubclasses.filter((sc) => sc.classId === selectedClass?.id),
+    [allSubclasses, selectedClass]
+  );
+  const effectiveSubclass =
+    level >= 3
+      ? availableSubclasses.find((sc) => sc.id === subclassId) ?? availableSubclasses[0] ?? null
+      : null;
 
   const originFeats = useMemo(
     () => allFeats.filter((f) => f.category === 'origen'),
@@ -244,7 +259,7 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
       }));
 
     const spells: CharacterSpell[] = selectedSpellIds
-      .map((sid) => SRD_SPELLS.find((s) => s.id === sid))
+      .map((sid) => allSpells.find((s) => s.id === sid))
       .filter((s): s is NonNullable<typeof s> => Boolean(s))
       .map((s) => ({
         id: generateId('cspl'),
@@ -261,6 +276,7 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
         prepared: true,
         description: s.description,
         damageOrEffect: s.damageOrEffect,
+        higherLevels: s.higherLevels,
       }));
 
     const inventory: InventoryItem[] = [
@@ -279,8 +295,12 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
       portrait,
       speciesId: selectedSpecies.id,
       speciesName: selectedSpecies.name,
+      lineageId: effectiveLineage?.id,
+      lineageName: effectiveLineage?.name,
       classId: selectedClass.id,
       className: selectedClass.name,
+      subclassId: effectiveSubclass?.id,
+      subclassName: effectiveSubclass?.name ?? '',
       backgroundId: selectedBg.id,
       backgroundName: selectedBg.name,
       level,
@@ -307,7 +327,14 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
       selectedFeats,
     });
 
-    const stats = computeCharacterStats(draft, allClasses, allSpecies, allFeats);
+    const stats = computeCharacterStats(
+      draft,
+      allClasses,
+      allSpecies,
+      allFeats,
+      allSubclasses,
+      allSpells
+    );
     draft.hpCurrent = stats.hpMax;
     return draft;
   };
@@ -315,22 +342,32 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
   const draftPreview = useMemo(
     () => (step === 5 ? buildDraftCharacter() : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [step, name, portrait, speciesId, classId, level, backgroundId, baseAbilities, effectiveBgBonuses, classSkills, extraSkills, humanExtraFeatId, selectedArmorId, hasShield, selectedWeaponIds, selectedSpellIds, languages]
+    [step, name, portrait, speciesId, lineageId, classId, subclassId, level, backgroundId, baseAbilities, effectiveBgBonuses, classSkills, extraSkills, humanExtraFeatId, selectedArmorId, hasShield, selectedWeaponIds, selectedSpellIds, languages]
   );
 
   const previewStats = useMemo(
-    () => (draftPreview ? computeCharacterStats(draftPreview, allClasses, allSpecies, allFeats) : null),
-    [draftPreview, allClasses, allSpecies, allFeats]
+    () =>
+      draftPreview
+        ? computeCharacterStats(
+            draftPreview,
+            allClasses,
+            allSpecies,
+            allFeats,
+            allSubclasses,
+            allSpells
+          )
+        : null,
+    [draftPreview, allClasses, allSpecies, allFeats, allSubclasses, allSpells]
   );
 
   const classSpells = useMemo(
     () =>
-      SRD_SPELLS.filter(
+      allSpells.filter(
         (s) =>
-          s.level <= Math.min(5, Math.ceil(level / 2)) &&
+          s.level <= Math.min(9, Math.ceil(level / 2)) &&
           (s.classes.includes(selectedClass.id) || selectedClass.isHomebrew)
       ),
-    [selectedClass, level]
+    [allSpells, selectedClass, level]
   );
 
   const canProceed = () => {
@@ -435,7 +472,10 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                     <button
                       key={sp.id}
                       type="button"
-                      onClick={() => setSpeciesId(sp.id)}
+                      onClick={() => {
+                        setSpeciesId(sp.id);
+                        setLineageId(sp.lineages?.[0]?.id ?? '');
+                      }}
                       className={`text-left p-3 border-2 transition-colors ${
                         active ? 'border-crimson bg-crimson-soft' : 'border-ink bg-paper-pure hover:bg-paper-muted'
                       }`}
@@ -466,6 +506,68 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                     <strong>{t.name}:</strong> {t.description}
                   </p>
                 ))}
+              </div>
+            )}
+
+            {/* Selector de Linaje / Ascendencia (Reglas 2024) */}
+            {availableLineages.length > 0 && (
+              <div className="sheet-box p-4 space-y-3 border-crimson">
+                <div>
+                  <p className="sheet-label text-crimson">
+                    Linaje / Ascendencia de {selectedSpecies.name} (D&amp;D 2024)
+                  </p>
+                  <p className="text-xs text-ink-secondary">
+                    Define tus conjuros innatos (niveles 1, 3 y 5), rasgos y mejoras de velocidad o visión.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {availableLineages.map((lin) => {
+                    const active = effectiveLineage?.id === lin.id;
+                    return (
+                      <button
+                        key={lin.id}
+                        type="button"
+                        onClick={() => setLineageId(lin.id)}
+                        className={`text-left p-2.5 border-2 transition-colors ${
+                          active
+                            ? 'border-crimson bg-crimson-soft'
+                            : 'border-ink bg-paper-pure hover:bg-paper-muted'
+                        }`}
+                      >
+                        <p className="font-bold text-sm">{lin.name}</p>
+                        <p className="text-[11px] text-ink-secondary mt-0.5">{lin.description}</p>
+                        {(lin.speedOverride || lin.darkvisionOverride) && (
+                          <p className="font-mono text-[10px] text-crimson mt-1 font-bold">
+                            {lin.speedOverride ? `Vel. ${lin.speedOverride} pies` : ''}
+                            {lin.speedOverride && lin.darkvisionOverride ? ' · ' : ''}
+                            {lin.darkvisionOverride ? `Vis. Osc. ${lin.darkvisionOverride} pies` : ''}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {effectiveLineage && (
+                  <div className="bg-paper p-2.5 border border-ink-rule text-xs space-y-1">
+                    {effectiveLineage.features?.map((f, idx) => (
+                      <p key={idx}>
+                        <strong>{f.name}:</strong> {f.description}
+                      </p>
+                    ))}
+                    {effectiveLineage.innateSpells && effectiveLineage.innateSpells.length > 0 && (
+                      <p>
+                        <strong>Conjuros Innatos:</strong>{' '}
+                        {effectiveLineage.innateSpells
+                          .map((g) => {
+                            const sp = resolveSpellFromCatalog(g.spellNameOrId, allSpells);
+                            return `${sp?.name ?? g.spellNameOrId} (Nv.${g.unlockLevel})`;
+                          })
+                          .join(', ')}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -508,6 +610,8 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                     onClick={() => {
                       setClassId(cls.id);
                       setClassSkills([]);
+                      const firstSub = allSubclasses.find((sc) => sc.classId === cls.id);
+                      setSubclassId(firstSub?.id ?? '');
                     }}
                     className={`text-left p-3 border-2 ${
                       active ? 'border-crimson bg-crimson-soft' : 'border-ink bg-paper-pure hover:bg-paper-muted'
@@ -534,6 +638,80 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                 );
               })}
             </div>
+
+            {/* Selector de Subclase (Reglas 2024: Nivel >= 3) */}
+            {level >= 3 && (
+              <div className="sheet-box p-4 space-y-3 border-crimson">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="sheet-label text-crimson">
+                      Subclase de {selectedClass.name} (Nivel 3+)
+                    </p>
+                    <p className="text-xs text-ink-secondary">
+                      Al comenzar en nivel {level}, eliges tu arquetipo y desbloqueas sus rasgos automáticamente.
+                    </p>
+                  </div>
+                </div>
+
+                {availableSubclasses.length === 0 ? (
+                  <p className="text-xs text-ink-secondary bg-paper p-2.5 border border-ink-rule">
+                    No hay subclases registradas para esta clase. Puedes crear una en la Forja o importar un compendio.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {availableSubclasses.map((sc) => {
+                        const active = effectiveSubclass?.id === sc.id;
+                        return (
+                          <button
+                            key={sc.id}
+                            type="button"
+                            onClick={() => setSubclassId(sc.id)}
+                            className={`text-left p-3 border-2 transition-colors ${
+                              active
+                                ? 'border-crimson bg-crimson-soft'
+                                : 'border-ink bg-paper-pure hover:bg-paper-muted'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="sheet-title text-sm">{sc.name}</span>
+                              {sc.isHomebrew && (
+                                <span className="text-[10px] font-bold uppercase px-1 py-0.5 bg-crimson text-white">
+                                  Forja
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-ink-secondary mt-1">{sc.description}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {effectiveSubclass && (
+                      <div className="bg-paper p-2.5 border border-ink-rule text-xs space-y-1">
+                        <p className="font-bold text-ink">
+                          Rasgos desbloqueados hasta nivel {level}:
+                        </p>
+                        {Object.keys(effectiveSubclass.featuresByLevel)
+                          .map(Number)
+                          .filter((lvl) => !Number.isNaN(lvl) && lvl <= level)
+                          .sort((a, b) => a - b)
+                          .flatMap((lvl) =>
+                            (effectiveSubclass.featuresByLevel[lvl] ?? []).map((f, idx) => (
+                              <p key={`${lvl}_${idx}`}>
+                                <strong>
+                                  [Nv.{lvl}] {f.name}:
+                                </strong>{' '}
+                                {f.description}
+                              </p>
+                            ))
+                          )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Competencias de habilidades de clase */}
             <div className="sheet-box p-4 space-y-2.5">
@@ -1031,8 +1209,11 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                     <p className="sheet-label text-crimson">Resumen de Ficha</p>
                     <h2 className="sheet-title text-2xl truncate">{draftPreview.name}</h2>
                     <p className="text-sm text-ink-secondary">
-                      {draftPreview.speciesName} · {draftPreview.className} Nivel {draftPreview.level} ·{' '}
-                      {draftPreview.backgroundName}
+                      {draftPreview.speciesName}
+                      {draftPreview.lineageName ? ` (${draftPreview.lineageName})` : ''} ·{' '}
+                      {draftPreview.className}
+                      {draftPreview.subclassName ? ` (${draftPreview.subclassName})` : ''} Nivel{' '}
+                      {draftPreview.level} · {draftPreview.backgroundName}
                     </p>
                   </div>
                 </div>

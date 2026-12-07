@@ -53,7 +53,15 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
   onShare,
   onPrint,
 }) => {
-  const { characters, allClasses, allSpecies, allFeats, updateCharacter } = useAppStore();
+  const {
+    characters,
+    allClasses,
+    allSubclasses,
+    allSpecies,
+    allFeats,
+    allSpells,
+    updateCharacter,
+  } = useAppStore();
   const [mode, setMode] = useState<'play' | 'edit'>(initialMode);
   const [activeTab, setActiveTab] = useState<SheetTab>('ficha');
   const [restOpen, setRestOpen] = useState(false);
@@ -62,8 +70,18 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
   const character = characters.find((c) => c.id === characterId);
 
   const stats = useMemo(
-    () => (character ? computeCharacterStats(character, allClasses, allSpecies, allFeats) : null),
-    [character, allClasses, allSpecies, allFeats]
+    () =>
+      character
+        ? computeCharacterStats(
+            character,
+            allClasses,
+            allSpecies,
+            allFeats,
+            allSubclasses,
+            allSpells
+          )
+        : null,
+    [character, allClasses, allSpecies, allFeats, allSubclasses, allSpells]
   );
 
   if (!character || !stats) {
@@ -102,7 +120,9 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
                   {character.name || 'Sin nombre'}
                 </h1>
                 <p className="text-xs text-ink-secondary truncate">
-                  {character.speciesName} · {character.className} Nv.{character.level}
+                  {character.speciesName}
+                  {character.lineageName ? ` (${character.lineageName})` : ''} · {character.className}
+                  {character.subclassName ? ` · ${character.subclassName}` : ''} · Nv.{character.level}
                 </p>
               </div>
             </div>

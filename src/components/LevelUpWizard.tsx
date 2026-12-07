@@ -6,6 +6,7 @@ import {
   formatSigned,
   generateId,
   getAverageHpGain,
+  resolveSpellFromCatalog,
 } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
 import type { AbilityKey, Character, SelectedFeat } from '../types/dnd';
@@ -22,11 +23,14 @@ export const LevelUpWizard: React.FC<LevelUpWizardProps> = ({
   onClose,
   onConfirm,
 }) => {
-  const { allClasses, allSpecies, allFeats } = useAppStore();
+  const { allClasses, allSubclasses, allSpecies, allFeats, allSpells } = useAppStore();
 
   const [hpMode, setHpMode] = useState<'average' | 'roll'>('average');
   const [rolledDie, setRolledDie] = useState<number>(1);
   const [hasRolled, setHasRolled] = useState(false);
+
+  // Subclase (Nivel 3 en D&D 2024)
+  const [chosenSubclassId, setChosenSubclassId] = useState<string>('');
 
   // Mejora de Característica (ASI) vs Dote
   const [asiType, setAsiType] = useState<'asi' | 'feat'>('asi');
@@ -40,10 +44,22 @@ export const LevelUpWizard: React.FC<LevelUpWizardProps> = ({
     [character, allClasses]
   );
 
+  const classSubclasses = useMemo(
+    () => (character ? allSubclasses.filter((sc) => sc.classId === character.classId) : []),
+    [character, allSubclasses]
+  );
+
   if (!character) return null;
 
   const nextLevel = Math.min(20, character.level + 1);
-  const currentStats = computeCharacterStats(character, allClasses, allSpecies, allFeats);
+  const currentStats = computeCharacterStats(
+    character,
+    allClasses,
+    allSpecies,
+    allFeats,
+    allSubclasses,
+    allSpells
+  );
   const hitDie = cls?.hitDie ?? 8;
   const avgDie = getAverageHpGain(hitDie);
   const conMod = currentStats.abilities.con.mod;
@@ -51,7 +67,27 @@ export const LevelUpWizard: React.FC<LevelUpWizardProps> = ({
   const asiLevels = cls?.asiLevels ?? [4, 8, 12, 16, 19];
   const isAsiLevel = asiLevels.includes(nextLevel);
 
+  // Paso guiado/obligatorio de subclase al alcanzar nivel 3 (o si aún no tiene subclase en nivel >= 3)
+  const needsSubclassSelection =
+    nextLevel >= 3 && !character.subclassId && classSubclasses.length > 0;
+  const effectiveSubclassId = character.subclassId || chosenSubclassId;
+  const activeSubclassForNext = allSubclasses.find((sc) => sc.id === effectiveSubclassId) ?? null;
+
   const unlockedFeatures = (cls?.features ?? []).filter((f) => f.level === nextLevel);
+  const unlockedSubclassFeatures = activeSubclassForNext?.featuresByLevel[nextLevel] ?? [];
+  const unlockedSubclassSpells = (activeSubclassForNext?.alwaysPreparedSpells?.[nextLevel] ?? []).map(
+    (ref) => resolveSpellFromCatalog(ref, allSpells)?.name ?? ref
+  );
+
+  const speciesDef = allSpecies.find((s) => s.id === character.speciesId);
+  const activeLineage =
+    speciesDef?.lineages && character.lineageId
+      ? speciesDef.lineages.find((l) => l.id === character.lineageId) ?? null
+      : null;
+  const unlockedLineageSpells = (activeLineage?.innateSpells ?? [])
+    .filter((g) => g.unlockLevel === nextLevel)
+    .map((g) => resolveSpellFromCatalog(g.spellNameOrId, allSpells)?.name ?? g.spellNameOrId);
+
   const selectableFeats = allFeats.filter((f) => f.id !== 'mejora-caracteristica');
   const chosenFeatDef = selectableFeats.find((f) => f.id === selectedFeatId);
 
@@ -104,12 +140,21 @@ export const LevelUpWizard: React.FC<LevelUpWizardProps> = ({
     const draftChar: Character = {
       ...character,
       level: nextLevel,
+      subclassId: activeSubclassForNext?.id ?? character.subclassId,
+      subclassName: activeSubclassForNext?.name ?? character.subclassName,
       hpRolls: nextHpRolls,
       asiBonuses: nextAsiBonuses,
       selectedFeats: nextSelectedFeats,
     };
 
-    const newStats = computeCharacterStats(draftChar, allClasses, allSpecies, allFeats);
+    const newStats = computeCharacterStats(
+      draftChar,
+      allClasses,
+      allSpecies,
+      allFeats,
+      allSubclasses,
+      allSpells
+    );
     const deltaMax = Math.max(1, newStats.hpMax - currentStats.hpMax);
 
     onConfirm({
@@ -174,6 +219,89 @@ export const LevelUpWizard: React.FC<LevelUpWizardProps> = ({
             </div>
           )}
         </section>
+
+        {/* Paso de Subclase (Obligatorio en Nivel 3 según Reglas D&D 2024) */}
+        {needsSubclassSelection && (
+          <section className="sheet-box-thin p-3 space-y-2.5 border-2 border-crimson bg-crimson-soft/40">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="sheet-label text-crimson flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4" />
+                Elegir Subclase de {character.className} (Nivel 3)
+              </h3>
+              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                Obligatorio
+              </span>
+            </div>
+
+            <select
+              className="paper-select text-sm"
+              value={chosenSubclassId}
+              onChange={(e) => setChosenSubclassId(e.target.value)}
+            >
+              <option value="">-- Selecciona tu subclase --</option>
+              {classSubclasses.map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.name}
+                  {sc.isHomebrew ? ' [Forja]' : ''}
+                </option>
+              ))}
+            </select>
+
+            {activeSubclassForNext && (
+              <div className="bg-paper-pure p-2.5 border border-ink text-xs space-y-1.5">
+                <p className="text-ink-secondary">{activeSubclassForNext.description}</p>
+                {unlockedSubclassFeatures.map((f, idx) => (
+                  <div key={idx} className="border-l-2 border-crimson pl-2">
+                    <p className="font-bold">{f.name}</p>
+                    <p className="text-ink-secondary">{f.description}</p>
+                  </div>
+                ))}
+                {unlockedSubclassSpells.length > 0 && (
+                  <p className="pt-1 border-t border-ink-rule">
+                    <strong className="text-crimson">Siempre preparados:</strong>{' '}
+                    {unlockedSubclassSpells.join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Nuevos rasgos de Subclase en niveles superiores */}
+        {!needsSubclassSelection &&
+          activeSubclassForNext &&
+          (unlockedSubclassFeatures.length > 0 || unlockedSubclassSpells.length > 0) && (
+            <section className="sheet-box-thin p-3 space-y-2 border-crimson">
+              <h3 className="sheet-label text-crimson">
+                Rasgos de Subclase · {activeSubclassForNext.name} (Nivel {nextLevel})
+              </h3>
+              {unlockedSubclassFeatures.map((f, idx) => (
+                <div key={idx} className="border-l-2 border-crimson pl-2.5">
+                  <p className="font-bold text-sm">{f.name}</p>
+                  <p className="text-xs text-ink-secondary">{f.description}</p>
+                </div>
+              ))}
+              {unlockedSubclassSpells.length > 0 && (
+                <p className="text-xs bg-paper p-2 border border-ink-rule">
+                  <strong className="text-crimson">Conjuros siempre preparados desbloqueados:</strong>{' '}
+                  {unlockedSubclassSpells.join(', ')}
+                </p>
+              )}
+            </section>
+          )}
+
+        {/* Conjuros Innatos de Linaje desbloqueados en este nivel (ej. Nivel 3 y 5) */}
+        {activeLineage && unlockedLineageSpells.length > 0 && (
+          <section className="sheet-box-thin p-3 space-y-1.5 border-ink bg-paper">
+            <h3 className="sheet-label text-ink">
+              Linaje {activeLineage.name} · Conjuro Innato Desbloqueado
+            </h3>
+            <p className="text-xs">
+              Al alcanzar el nivel {nextLevel}, se añade automáticamente a tu Grimorio:{' '}
+              <strong className="text-crimson">{unlockedLineageSpells.join(', ')}</strong> (Innato).
+            </p>
+          </section>
+        )}
 
         {/* Paso 2: Nuevos rasgos de clase */}
         <section className="sheet-box-thin p-3 space-y-2">
@@ -312,7 +440,10 @@ export const LevelUpWizard: React.FC<LevelUpWizardProps> = ({
           </button>
           <button
             type="button"
-            disabled={isAsiLevel && asiType === 'feat' && !selectedFeatId}
+            disabled={
+              (needsSubclassSelection && !chosenSubclassId) ||
+              (isAsiLevel && asiType === 'feat' && !selectedFeatId)
+            }
             onClick={handleFinish}
             className="btn-primary flex-1"
           >
