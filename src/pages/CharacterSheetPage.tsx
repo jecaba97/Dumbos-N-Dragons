@@ -7,6 +7,8 @@ import {
   ClipboardList,
   Pencil,
   Play,
+  Printer,
+  QrCode,
   Sparkles,
   Swords,
   User,
@@ -19,6 +21,7 @@ import { TabEquipo } from '../components/sheet/TabEquipo';
 import { TabFicha } from '../components/sheet/TabFicha';
 import { TabGrimorio } from '../components/sheet/TabGrimorio';
 import { TabPerfil } from '../components/sheet/TabPerfil';
+import { CharacterPortrait } from '../components/ui/CharacterPortrait';
 import { ToastRoll } from '../components/ui/ToastRoll';
 import { computeCharacterStats } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
@@ -30,6 +33,8 @@ interface CharacterSheetPageProps {
   initialMode: 'play' | 'edit';
   onBack: () => void;
   onOpenForge: () => void;
+  onShare: (characterId: string) => void;
+  onPrint: () => void;
 }
 
 const NAV_TABS: Array<{ id: SheetTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -45,6 +50,8 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
   initialMode,
   onBack,
   onOpenForge,
+  onShare,
+  onPrint,
 }) => {
   const { characters, allClasses, allSpecies, allFeats, updateCharacter } = useAppStore();
   const [mode, setMode] = useState<'play' | 'edit'>(initialMode);
@@ -85,6 +92,11 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
               >
                 <ArrowLeft className="w-5 h-5" />
               </button>
+              <CharacterPortrait
+                src={character.portrait}
+                name={character.name}
+                size="sm"
+              />
               <div className="min-w-0">
                 <h1 className="sheet-title text-lg leading-tight truncate">
                   {character.name || 'Sin nombre'}
@@ -118,9 +130,9 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
             </button>
           </div>
 
-          {/* Barra de modo Jugar / Editar + Subir de nivel */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="grid grid-cols-2 border-2 border-ink flex-1">
+          {/* Barra de modo Jugar / Editar + Compartir QR + Imprimir PDF + Subir de nivel */}
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="grid grid-cols-2 border-2 border-ink flex-1 min-w-0">
               <button
                 type="button"
                 onClick={() => setMode('play')}
@@ -143,11 +155,33 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => onShare(character.id)}
+              className="min-h-[40px] min-w-[40px] px-2.5 border-2 border-ink bg-paper-pure hover:bg-paper-muted flex items-center justify-center gap-1 text-xs font-bold shrink-0"
+              title="Compartir / QR"
+              aria-label="Compartir / QR"
+            >
+              <QrCode className="w-4 h-4 text-crimson" />
+              <span className="hidden sm:inline">QR</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onPrint}
+              className="min-h-[40px] min-w-[40px] px-2.5 border-2 border-ink bg-paper-pure hover:bg-paper-muted flex items-center justify-center gap-1 text-xs font-bold shrink-0"
+              title="Imprimir / PDF"
+              aria-label="Imprimir / PDF"
+            >
+              <Printer className="w-4 h-4" />
+              <span className="hidden sm:inline">PDF</span>
+            </button>
+
             {character.level < 20 && (
               <button
                 type="button"
                 onClick={() => setLevelUpOpen(true)}
-                className="min-h-[40px] px-3 border-2 border-ink bg-paper-pure hover:bg-paper-muted flex items-center gap-1 text-xs font-bold shrink-0"
+                className="min-h-[40px] px-2.5 border-2 border-ink bg-paper-pure hover:bg-paper-muted flex items-center gap-1 text-xs font-bold shrink-0"
                 title={`Subir a nivel ${character.level + 1}`}
               >
                 <ArrowUpCircle className="w-4 h-4 text-crimson" />

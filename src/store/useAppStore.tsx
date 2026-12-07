@@ -80,6 +80,7 @@ interface AppStoreValue {
 
   addCharacter: (character: Character) => { ok: boolean; error?: string };
   updateCharacter: (character: Character) => void;
+  replaceCharacter: (targetId: string, incoming: Character) => Character;
   deleteCharacter: (id: string) => void;
 
   upsertHomebrewClass: (item: ClassDefinition) => void;
@@ -191,6 +192,21 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       characters: prev.characters.filter((c) => c.id !== id),
     }));
+  }, []);
+
+  const replaceCharacter = useCallback((targetId: string, incoming: Character): Character => {
+    const prepared: Character = {
+      ...createBlankCharacter(),
+      ...incoming,
+      id: generateId('pj'),
+      schemaVersion: SCHEMA_VERSION,
+      updatedAt: new Date().toISOString(),
+    };
+    setData((prev) => ({
+      ...prev,
+      characters: prev.characters.map((c) => (c.id === targetId ? prepared : c)),
+    }));
+    return prepared;
   }, []);
 
   const upsertHomebrewClass = useCallback((item: ClassDefinition) => {
@@ -489,6 +505,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     canCreateCharacter,
     addCharacter,
     updateCharacter,
+    replaceCharacter,
     deleteCharacter,
     upsertHomebrewClass,
     deleteHomebrewClass,

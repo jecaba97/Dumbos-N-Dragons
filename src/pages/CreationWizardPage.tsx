@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Sparkles } from 'lucide-react';
+import { CharacterPortrait, PortraitUploader } from '../components/ui/CharacterPortrait';
 import { SRD_BACKGROUNDS } from '../data/backgrounds';
 import {
   ABILITY_KEYS,
@@ -64,6 +65,7 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
   // Paso 1: Identidad y Especie
   const [name, setName] = useState('');
   const [playerName, setPlayerName] = useState('');
+  const [portrait, setPortrait] = useState<string | undefined>(undefined);
   const [alignment, setAlignment] = useState(ALIGNMENTS[1]);
   const [speciesId, setSpeciesId] = useState(allSpecies[0]?.id ?? 'humano');
 
@@ -274,6 +276,7 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
     const draft = createBlankCharacter({
       name: name.trim() || `${selectedSpecies.name} ${selectedClass.name}`,
       playerName: playerName.trim(),
+      portrait,
       speciesId: selectedSpecies.id,
       speciesName: selectedSpecies.name,
       classId: selectedClass.id,
@@ -312,7 +315,7 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
   const draftPreview = useMemo(
     () => (step === 5 ? buildDraftCharacter() : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [step, name, speciesId, classId, level, backgroundId, baseAbilities, effectiveBgBonuses, classSkills, extraSkills, humanExtraFeatId, selectedArmorId, hasShield, selectedWeaponIds, selectedSpellIds, languages]
+    [step, name, portrait, speciesId, classId, level, backgroundId, baseAbilities, effectiveBgBonuses, classSkills, extraSkills, humanExtraFeatId, selectedArmorId, hasShield, selectedWeaponIds, selectedSpellIds, languages]
   );
 
   const previewStats = useMemo(
@@ -379,6 +382,14 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
         {step === 0 && (
           <div className="space-y-4">
             <div className="sheet-box p-4 space-y-3">
+              <div className="pb-3 border-b border-ink-rule">
+                <PortraitUploader
+                  portrait={portrait}
+                  name={name}
+                  onChange={setPortrait}
+                  compact
+                />
+              </div>
               <div>
                 <label className="sheet-label block mb-1">Nombre del Personaje</label>
                 <input
@@ -1007,14 +1018,23 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
         {step === 5 && draftPreview && previewStats && (
           <div className="space-y-4">
             <div className="sheet-box p-4 space-y-3">
-              <div className="flex items-start justify-between gap-2 border-b-2 border-ink pb-3">
-                <div>
-                  <p className="sheet-label text-crimson">Resumen de Ficha</p>
-                  <h2 className="sheet-title text-2xl">{draftPreview.name}</h2>
-                  <p className="text-sm text-ink-secondary">
-                    {draftPreview.speciesName} · {draftPreview.className} Nivel {draftPreview.level} ·{' '}
-                    {draftPreview.backgroundName}
-                  </p>
+              <div className="flex items-start justify-between gap-3 border-b-2 border-ink pb-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  {draftPreview.portrait && (
+                    <CharacterPortrait
+                      src={draftPreview.portrait}
+                      name={draftPreview.name}
+                      size="md"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="sheet-label text-crimson">Resumen de Ficha</p>
+                    <h2 className="sheet-title text-2xl truncate">{draftPreview.name}</h2>
+                    <p className="text-sm text-ink-secondary">
+                      {draftPreview.speciesName} · {draftPreview.className} Nivel {draftPreview.level} ·{' '}
+                      {draftPreview.backgroundName}
+                    </p>
+                  </div>
                 </div>
               </div>
 

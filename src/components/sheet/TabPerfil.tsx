@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Award, BookText, Hammer, Plus, ScrollText, Trash2, User } from 'lucide-react';
+import { PortraitUploader } from '../ui/CharacterPortrait';
 import { SRD_BACKGROUNDS } from '../../data/backgrounds';
 import { ABILITY_LABELS, ALIGNMENTS } from '../../data/constants';
 import { generateId, getAverageHpGain } from '../../engine/rules';
@@ -110,6 +111,15 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
               Abrir Forja
             </button>
           )}
+        </div>
+
+        {/* Retrato del personaje en Modo Tinta */}
+        <div className="pb-3 border-b border-ink-rule">
+          <PortraitUploader
+            portrait={character.portrait}
+            name={character.name}
+            onChange={(portrait) => onChange({ ...character, portrait })}
+          />
         </div>
 
         {isPlay ? (
@@ -443,6 +453,15 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
         <h2 className="sheet-title text-base uppercase tracking-wider border-b border-ink pb-1.5">
           Competencias e Idiomas
         </h2>
+
+        {/* Retrato del personaje en Modo Tinta */}
+        <div className="pb-3 border-b border-ink-rule">
+          <PortraitUploader
+            portrait={character.portrait}
+            name={character.name}
+            onChange={(portrait) => onChange({ ...character, portrait })}
+          />
+        </div>
 
         {isPlay ? (
           <div className="space-y-2 text-xs">

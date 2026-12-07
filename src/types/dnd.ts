@@ -253,6 +253,7 @@ export interface Character {
   // Identidad
   name: string;
   playerName: string;
+  portrait?: string;
   speciesId: string;
   speciesName: string;
   classId: string;

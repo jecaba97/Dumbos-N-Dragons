@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { ArrowUpCircle, Download, Pencil, Play, Shield, Heart, Trash2, Sparkles } from 'lucide-react';
+import {
+  ArrowUpCircle,
+  Download,
+  Heart,
+  Pencil,
+  Play,
+  Printer,
+  QrCode,
+  Shield,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { computeCharacterStats } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
 import type { Character } from '../types/dnd';
+import { CharacterPortrait } from './ui/CharacterPortrait';
 import { Modal } from './ui/Modal';
 
 interface CharacterActionModalProps {
@@ -11,6 +23,8 @@ interface CharacterActionModalProps {
   onPlay: (id: string) => void;
   onEdit: (id: string) => void;
   onLevelUp: (id: string) => void;
+  onShare: (id: string) => void;
+  onPrint: (id: string) => void;
   onExport: (id: string) => void;
   onDelete: (id: string) => void;
 }
@@ -21,6 +35,8 @@ export const CharacterActionModal: React.FC<CharacterActionModalProps> = ({
   onPlay,
   onEdit,
   onLevelUp,
+  onShare,
+  onPrint,
   onExport,
   onDelete,
 }) => {
@@ -44,29 +60,39 @@ export const CharacterActionModal: React.FC<CharacterActionModalProps> = ({
       subtitle={`${character.speciesName} · ${character.className} Nivel ${character.level}`}
     >
       <div className="space-y-4">
-        {/* Resumen rápido */}
-        <div className="grid grid-cols-3 border-2 border-ink bg-paper-pure text-center">
-          <div className="p-2.5 border-r border-ink">
-            <span className="sheet-label block">PG</span>
-            <div className="flex items-center justify-center gap-1 mt-0.5 font-mono font-bold text-base num">
-              <Heart className="w-4 h-4 text-crimson" />
-              <span>
-                {character.hpCurrent}/{stats.hpMax}
-              </span>
+        {/* Retrato (si existe) + Resumen rápido */}
+        <div className="flex items-stretch gap-3">
+          {character.portrait && (
+            <CharacterPortrait
+              src={character.portrait}
+              name={character.name}
+              size="md"
+              className="self-center"
+            />
+          )}
+          <div className="grid grid-cols-3 border-2 border-ink bg-paper-pure text-center flex-1">
+            <div className="p-2.5 border-r border-ink">
+              <span className="sheet-label block">PG</span>
+              <div className="flex items-center justify-center gap-1 mt-0.5 font-mono font-bold text-base num">
+                <Heart className="w-4 h-4 text-crimson" />
+                <span>
+                  {character.hpCurrent}/{stats.hpMax}
+                </span>
+              </div>
             </div>
-          </div>
-          <div className="p-2.5 border-r border-ink">
-            <span className="sheet-label block">CA</span>
-            <div className="flex items-center justify-center gap-1 mt-0.5 font-mono font-bold text-base num">
-              <Shield className="w-4 h-4" />
-              <span>{stats.armorClass}</span>
+            <div className="p-2.5 border-r border-ink">
+              <span className="sheet-label block">CA</span>
+              <div className="flex items-center justify-center gap-1 mt-0.5 font-mono font-bold text-base num">
+                <Shield className="w-4 h-4" />
+                <span>{stats.armorClass}</span>
+              </div>
             </div>
-          </div>
-          <div className="p-2.5">
-            <span className="sheet-label block">Competencia</span>
-            <div className="flex items-center justify-center gap-1 mt-0.5 font-mono font-bold text-base num">
-              {character.heroicInspiration && <Sparkles className="w-4 h-4 text-crimson" />}
-              <span>+{stats.proficiencyBonus}</span>
+            <div className="p-2.5">
+              <span className="sheet-label block">Competencia</span>
+              <div className="flex items-center justify-center gap-1 mt-0.5 font-mono font-bold text-base num">
+                {character.heroicInspiration && <Sparkles className="w-4 h-4 text-crimson" />}
+                <span>+{stats.proficiencyBonus}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -115,6 +141,32 @@ export const CharacterActionModal: React.FC<CharacterActionModalProps> = ({
                 ? 'Nivel máximo alcanzado (20)'
                 : `Subir a Nivel ${character.level + 1}`}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const id = character.id;
+              handleClose();
+              onShare(id);
+            }}
+            className="btn-paper-thin w-full justify-start"
+          >
+            <QrCode className="w-5 h-5 text-crimson" />
+            <span>Compartir / QR</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const id = character.id;
+              handleClose();
+              onPrint(id);
+            }}
+            className="btn-paper-thin w-full justify-start"
+          >
+            <Printer className="w-5 h-5" />
+            <span>Imprimir / PDF</span>
           </button>
 
           <button

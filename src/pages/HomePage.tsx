@@ -11,6 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { CharacterActionModal } from '../components/CharacterActionModal';
+import { CharacterPortrait } from '../components/ui/CharacterPortrait';
 import { computeCharacterStats } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
 import { MAX_CHARACTERS, type Character } from '../types/dnd';
@@ -20,6 +21,8 @@ interface HomePageProps {
   onOpenForge: () => void;
   onOpenCharacter: (id: string, mode: 'play' | 'edit') => void;
   onLevelUpCharacter: (id: string) => void;
+  onShareCharacter: (id: string) => void;
+  onPrintCharacter: (id: string) => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -27,6 +30,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenForge,
   onOpenCharacter,
   onLevelUpCharacter,
+  onShareCharacter,
+  onPrintCharacter,
 }) => {
   const {
     characters,
@@ -209,26 +214,33 @@ export const HomePage: React.FC<HomePageProps> = ({
                     className="w-full text-left sheet-box p-4 shadow-ink hover:bg-paper-muted active:translate-y-[1px] transition-colors"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="sheet-title text-xl truncate">{char.name || 'Sin nombre'}</h3>
-                          {char.heroicInspiration && (
-                            <span
-                              title="Inspiración Heroica activa"
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold uppercase bg-crimson text-white shrink-0"
-                            >
-                              <Sparkles className="w-3 h-3" />
-                              IH
-                            </span>
-                          )}
+                      <div className="flex items-start gap-3 min-w-0">
+                        <CharacterPortrait
+                          src={char.portrait}
+                          name={char.name}
+                          size="md"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="sheet-title text-xl truncate">{char.name || 'Sin nombre'}</h3>
+                            {char.heroicInspiration && (
+                              <span
+                                title="Inspiración Heroica activa"
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold uppercase bg-crimson text-white shrink-0"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                IH
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-ink-secondary mt-0.5 truncate">
+                            {char.speciesName} · <span className="font-semibold text-ink">{char.className}</span>
+                            {char.subclassName ? ` (${char.subclassName})` : ''}
+                          </p>
+                          <p className="text-xs text-ink-muted mt-0.5 truncate">
+                            Trasfondo: {char.backgroundName || 'Personalizado'}
+                          </p>
                         </div>
-                        <p className="text-sm text-ink-secondary mt-0.5 truncate">
-                          {char.speciesName} · <span className="font-semibold text-ink">{char.className}</span>
-                          {char.subclassName ? ` (${char.subclassName})` : ''}
-                        </p>
-                        <p className="text-xs text-ink-muted mt-0.5 truncate">
-                          Trasfondo: {char.backgroundName || 'Personalizado'}
-                        </p>
                       </div>
 
                       <div className="border-2 border-ink bg-ink text-white px-2.5 py-1 text-center shrink-0">
@@ -269,6 +281,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         onPlay={(id) => onOpenCharacter(id, 'play')}
         onEdit={(id) => onOpenCharacter(id, 'edit')}
         onLevelUp={(id) => onLevelUpCharacter(id)}
+        onShare={(id) => onShareCharacter(id)}
+        onPrint={(id) => onPrintCharacter(id)}
         onExport={(id) => exportCharacterJson(id)}
         onDelete={(id) => deleteCharacter(id)}
       />
