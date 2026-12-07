@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <rect x="6" y="6" width="180" height="180" fill="#FAFAFA" stroke="#111111" stroke-width="8"/>
+  <rect x="16" y="16" width="160" height="160" fill="none" stroke="#111111" stroke-width="2"/>
+  <polygon points="96,28 156,62 156,130 96,164 36,130 36,62" fill="#FFFFFF" stroke="#111111" stroke-width="6" stroke-linejoin="miter"/>
+  <polygon points="96,52 138,124 54,124" fill="#DC2626" stroke="#111111" stroke-width="4" stroke-linejoin="miter"/>
+  <line x1="96" y1="28" x2="96" y2="52" stroke="#111111" stroke-width="4"/>
+  <line x1="156" y1="62" x2="96" y2="52" stroke="#111111" stroke-width="4"/>
+  <line x1="36" y1="62" x2="96" y2="52" stroke="#111111" stroke-width="4"/>
+  <line x1="156" y1="62" x2="138" y2="124" stroke="#111111" stroke-width="4"/>
+  <line x1="36" y1="62" x2="54" y2="124" stroke="#111111" stroke-width="4"/>
+  <line x1="156" y1="130" x2="138" y2="124" stroke="#111111" stroke-width="4"/>
+  <line x1="36" y1="130" x2="54" y2="124" stroke="#111111" stroke-width="4"/>
+  <line x1="96" y1="164" x2="138" y2="124" stroke="#111111" stroke-width="4"/>
+  <line x1="96" y1="164" x2="54" y2="124" stroke="#111111" stroke-width="4"/>
+  <text x="96" y="112" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="34" fill="#FFFFFF">20</text>
+</svg>

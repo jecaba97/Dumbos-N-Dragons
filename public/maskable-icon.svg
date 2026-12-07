@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect x="0" y="0" width="512" height="512" fill="#FAFAFA"/>
+  <rect x="52" y="52" width="408" height="408" fill="#FFFFFF" stroke="#111111" stroke-width="14"/>
+  <polygon points="256,96 384,170 384,318 256,392 128,318 128,170" fill="#FFFFFF" stroke="#111111" stroke-width="12" stroke-linejoin="miter"/>
+  <polygon points="256,148 346,304 166,304" fill="#DC2626" stroke="#111111" stroke-width="8" stroke-linejoin="miter"/>
+  <line x1="256" y1="96" x2="256" y2="148" stroke="#111111" stroke-width="8"/>
+  <line x1="384" y1="170" x2="256" y2="148" stroke="#111111" stroke-width="8"/>
+  <line x1="128" y1="170" x2="256" y2="148" stroke="#111111" stroke-width="8"/>
+  <line x1="384" y1="170" x2="346" y2="304" stroke="#111111" stroke-width="8"/>
+  <line x1="128" y1="170" x2="166" y2="304" stroke="#111111" stroke-width="8"/>
+  <line x1="384" y1="318" x2="346" y2="304" stroke="#111111" stroke-width="8"/>
+  <line x1="128" y1="318" x2="166" y2="304" stroke="#111111" stroke-width="8"/>
+  <line x1="256" y1="392" x2="346" y2="304" stroke="#111111" stroke-width="8"/>
+  <line x1="256" y1="392" x2="166" y2="304" stroke="#111111" stroke-width="8"/>
+  <text x="256" y="280" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="76" fill="#FFFFFF">20</text>
+</svg>

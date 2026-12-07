@@ -1,0 +1,837 @@
+import React, { useState } from 'react';
+import {
+  Dices,
+  Footprints,
+  Heart,
+  Moon,
+  Plus,
+  Shield,
+  Skull,
+  Sun,
+  Swords,
+  Trash2,
+  Zap,
+} from 'lucide-react';
+import { DAMAGE_TYPES, WEAPON_MASTERIES } from '../../data/constants';
+import { SRD_ARMORS } from '../../data/equipment';
+import { formatSigned, generateId, getWeaponCombatStats } from '../../engine/rules';
+import { useAppStore } from '../../store/useAppStore';
+import type {
+  Character,
+  CharacterWeapon,
+  DerivedCharacterStats,
+  WeaponAttackAbility,
+  WeaponMasteryId,
+} from '../../types/dnd';
+
+interface TabCombateProps {
+  character: Character;
+  stats: DerivedCharacterStats;
+  mode: 'play' | 'edit';
+  onChange: (updated: Character) => void;
+  onOpenRest: () => void;
+}
+
+const QUICK_ACTIONS_2024 = [
+  { name: 'Atacar', desc: 'Realiza ataques con arma o desarmados (aplica Maestría de Arma).' },
+  { name: 'Magia', desc: 'Lanza un conjuro o activa un objeto mágico.' },
+  { name: 'Correr', desc: 'Ganas movimiento adicional igual a tu velocidad.' },
+  { name: 'Destrabarse', desc: 'Tu movimiento no provoca ataques de oportunidad este turno.' },
+  { name: 'Esquivar', desc: 'Ataques contra ti tienen Desventaja y tú Ventaja en salvaciones de DES.' },
+  { name: 'Ayudar', desc: 'Otorgas Ventaja al próximo ataque o prueba de un aliado.' },
+  { name: 'Esconderse / Buscar', desc: 'Sigilo CD 15 para ocultarte o Percepción/Investigación para detectar.' },
+];
+
+export const TabCombate: React.FC<TabCombateProps> = ({
+  character,
+  stats,
+  mode,
+  onChange,
+  onOpenRest,
+}) => {
+  const { allWeapons, performD20Roll, performFormulaRoll } = useAppStore();
+  const isPlay = mode === 'play';
+
+  const [hpDeltaInput, setHpDeltaInput] = useState('5');
+  const [selectedCatalogWeapon, setSelectedCatalogWeapon] = useState(allWeapons[0]?.id ?? '');
+  const [showCustomWeapon, setShowCustomWeapon] = useState(false);
+  const [customWeapon, setCustomWeapon] = useState<Omit<CharacterWeapon, 'id'>>({
+    name: '',
+    damageDice: '1d8',
+    damageType: 'Cortante',
+    attackAbility: 'fue',
+    proficient: true,
+    magicBonus: 0,
+    properties: [],
+    mastery: '',
+    masteryActive: true,
+    range: '',
+  });
+  const [expandedMasteryId, setExpandedMasteryId] = useState<string | null>(null);
+
+  const hpPercent = Math.max(0, Math.min(100, Math.round((character.hpCurrent / stats.hpMax) * 100)));
+
+  const applyDamage = (amount: number) => {
+    const dmg = Math.max(0, amount);
+    if (dmg === 0) return;
+    const absorbed = Math.min(character.hpTemp, dmg);
+    const remaining = dmg - absorbed;
+    const nextHp = Math.max(0, character.hpCurrent - remaining);
+    onChange({
+      ...character,
+      hpTemp: character.hpTemp - absorbed,
+      hpCurrent: nextHp,
+    });
+  };
+
+  const applyHeal = (amount: number) => {
+    const heal = Math.max(0, amount);
+    if (heal === 0) return;
+    onChange({
+      ...character,
+      hpCurrent: Math.min(stats.hpMax, character.hpCurrent + heal),
+      deathSaves: character.hpCurrent === 0 ? { successes: 0, failures: 0 } : character.deathSaves,
+    });
+  };
+
+  const toggleDeathSave = (kind: 'successes' | 'failures', idx: number) => {
+    const current = character.deathSaves[kind];
+    const next = current === idx + 1 ? idx : idx + 1;
+    onChange({
+      ...character,
+      deathSaves: {
+        ...character.deathSaves,
+        [kind]: next,
+      },
+    });
+  };
+
+  const rollDeathSave = () => {
+    const res = performD20Roll('Salvación contra Muerte', 0, 'normal');
+    const roll = res.keptRolls[0] ?? 10;
+    if (roll === 20) {
+      onChange({
+        ...character,
+        hpCurrent: 1,
+        deathSaves: { successes: 0, failures: 0 },
+      });
+    } else if (roll === 1) {
+      onChange({
+        ...character,
+        deathSaves: {
+          ...character.deathSaves,
+          failures: Math.min(3, character.deathSaves.failures + 2),
+        },
+      });
+    } else if (roll >= 10) {
+      onChange({
+        ...character,
+        deathSaves: {
+          ...character.deathSaves,
+          successes: Math.min(3, character.deathSaves.successes + 1),
+        },
+      });
+    } else {
+      onChange({
+        ...character,
+        deathSaves: {
+          ...character.deathSaves,
+          failures: Math.min(3, character.deathSaves.failures + 1),
+        },
+      });
+    }
+  };
+
+  const addWeaponFromCatalog = () => {
+    const def = allWeapons.find((w) => w.id === selectedCatalogWeapon);
+    if (!def) return;
+    const next: CharacterWeapon = {
+      id: generateId('cwpn'),
+      weaponId: def.id,
+      name: def.name,
+      damageDice: def.damageDice,
+      damageType: def.damageType,
+      attackAbility: def.attackAbility,
+      proficient: true,
+      magicBonus: 0,
+      properties: def.properties,
+      mastery: def.mastery,
+      masteryActive: Boolean(def.mastery),
+      range: def.range,
+    };
+    onChange({ ...character, weapons: [...character.weapons, next] });
+  };
+
+  const addCustomWeapon = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customWeapon.name.trim()) return;
+    onChange({
+      ...character,
+      weapons: [
+        ...character.weapons,
+        { ...customWeapon, id: generateId('cwpn'), name: customWeapon.name.trim() },
+      ],
+    });
+    setCustomWeapon({
+      name: '',
+      damageDice: '1d8',
+      damageType: 'Cortante',
+      attackAbility: 'fue',
+      proficient: true,
+      magicBonus: 0,
+      properties: [],
+      mastery: '',
+      masteryActive: true,
+      range: '',
+    });
+    setShowCustomWeapon(false);
+  };
+
+  const updateWeapon = (id: string, patch: Partial<CharacterWeapon>) => {
+    onChange({
+      ...character,
+      weapons: character.weapons.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+    });
+  };
+
+  const removeWeapon = (id: string) => {
+    onChange({
+      ...character,
+      weapons: character.weapons.filter((w) => w.id !== id),
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* CA / Iniciativa / Velocidad */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <div className="sheet-box p-3 text-center">
+          <span className="sheet-label flex items-center justify-center gap-1">
+            <Shield className="w-3.5 h-3.5" /> CA
+          </span>
+          <span className="font-mono font-bold text-3xl block mt-1 num">{stats.armorClass}</span>
+          <span className="text-[10px] text-ink-muted block truncate mt-0.5" title={stats.acBreakdown}>
+            {character.acManualOverride !== null ? 'Manual' : 'Automática'}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          disabled={!isPlay}
+          onClick={() => performD20Roll('Iniciativa', stats.initiative)}
+          className={`sheet-box p-3 text-center ${
+            isPlay ? 'hover:bg-paper-muted active:border-crimson cursor-pointer' : ''
+          }`}
+        >
+          <span className="sheet-label flex items-center justify-center gap-1">
+            <Zap className="w-3.5 h-3.5 text-crimson" /> Inic.
+          </span>
+          <span className="font-mono font-bold text-3xl block mt-1 num">
+            {formatSigned(stats.initiative)}
+          </span>
+          <span className="text-[10px] text-ink-muted block truncate mt-0.5">
+            {isPlay ? 'Pulsa para tirar' : stats.initiativeBreakdown}
+          </span>
+        </button>
+
+        <div className="sheet-box p-3 text-center">
+          <span className="sheet-label flex items-center justify-center gap-1">
+            <Footprints className="w-3.5 h-3.5" /> Vel.
+          </span>
+          <span className="font-mono font-bold text-3xl block mt-1 num">{stats.speed}</span>
+          <span className="text-[10px] text-ink-muted block mt-0.5">pies / turno</span>
+        </div>
+      </div>
+
+      {/* Edición de CA / Velocidad / Iniciativa en Modo Edición */}
+      {!isPlay && (
+        <div className="sheet-box-thin p-3 space-y-3 bg-paper-pure">
+          <p className="sheet-label text-crimson">Ajustes de CA, Iniciativa y Velocidad</p>
+          <p className="text-xs text-ink-secondary">{stats.acBreakdown}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <label>
+              <span className="font-bold block mb-1">Armadura</span>
+              <select
+                className="paper-select text-xs"
+                value={character.equippedArmorId ?? ''}
+                onChange={(e) => onChange({ ...character, equippedArmorId: e.target.value || null })}
+              >
+                <option value="">Sin armadura</option>
+                {SRD_ARMORS.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.baseAC})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="font-bold block mb-1">Defensa sin armadura</span>
+              <select
+                className="paper-select text-xs"
+                value={character.unarmoredDefense}
+                onChange={(e) =>
+                  onChange({
+                    ...character,
+                    unarmoredDefense: e.target.value as Character['unarmoredDefense'],
+                  })
+                }
+              >
+                <option value="none">Normal (10+DES)</option>
+                <option value="barbarian">Bárbaro (10+DES+CON)</option>
+                <option value="monk">Monje (10+DES+SAB)</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 pt-5 cursor-pointer">
+              <input
+                type="checkbox"
+                className="w-5 h-5 accent-crimson"
+                checked={character.hasShield}
+                onChange={(e) => onChange({ ...character, hasShield: e.target.checked })}
+              />
+              <span className="font-bold">Escudo (+2)</span>
+            </label>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <label>
+              <span className="font-bold block mb-1">CA Manual (vacío=auto)</span>
+              <input
+                type="number"
+                className="paper-input font-mono"
+                placeholder="Auto"
+                value={character.acManualOverride ?? ''}
+                onChange={(e) =>
+                  onChange({
+                    ...character,
+                    acManualOverride: e.target.value === '' ? null : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label>
+              <span className="font-bold block mb-1">Bono CA Extra</span>
+              <input
+                type="number"
+                className="paper-input font-mono"
+                value={character.acMiscBonus}
+                onChange={(e) => onChange({ ...character, acMiscBonus: Number(e.target.value) || 0 })}
+              />
+            </label>
+            <label>
+              <span className="font-bold block mb-1">Bono Inic. Extra</span>
+              <input
+                type="number"
+                className="paper-input font-mono"
+                value={character.initiativeMiscBonus}
+                onChange={(e) =>
+                  onChange({ ...character, initiativeMiscBonus: Number(e.target.value) || 0 })
+                }
+              />
+            </label>
+            <label>
+              <span className="font-bold block mb-1">Vel. Base Manual</span>
+              <input
+                type="number"
+                step={5}
+                placeholder="Auto"
+                className="paper-input font-mono"
+                value={character.speedOverride ?? ''}
+                onChange={(e) =>
+                  onChange({
+                    ...character,
+                    speedOverride: e.target.value === '' ? null : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+          </div>
+        </div>
+      )}
+
+      {/* Puntos de Golpe y PG Temporales */}
+      <section className="sheet-box p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="sheet-label flex items-center gap-1.5 text-ink">
+              <Heart className="w-4 h-4 text-crimson" /> Puntos de Golpe
+            </span>
+            <p className="text-[11px] text-ink-muted mt-0.5">{stats.hpBreakdown}</p>
+          </div>
+          <div className="text-right font-mono num">
+            <span className={`text-2xl font-bold ${character.hpCurrent === 0 ? 'text-crimson' : 'text-ink'}`}>
+              {character.hpCurrent}
+            </span>
+            <span className="text-base text-ink-secondary"> / {stats.hpMax}</span>
+          </div>
+        </div>
+
+        {/* Barra de vida tinta/rojo */}
+        <div className="h-3 w-full border-2 border-ink bg-paper">
+          <div
+            className={`h-full transition-all ${hpPercent <= 30 ? 'bg-crimson' : 'bg-ink'}`}
+            style={{ width: `${hpPercent}%` }}
+          />
+        </div>
+
+        {/* Controles rápidos de daño / curación + PG temporales */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div className="space-y-2">
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => applyDamage(5)}
+                className="btn-danger-outline flex-1 px-2 font-mono text-sm"
+              >
+                -5
+              </button>
+              <button
+                type="button"
+                onClick={() => applyDamage(1)}
+                className="btn-danger-outline flex-1 px-2 font-mono text-sm"
+              >
+                -1
+              </button>
+              <button
+                type="button"
+                onClick={() => applyHeal(1)}
+                className="btn-paper-thin flex-1 px-2 font-mono text-sm"
+              >
+                +1
+              </button>
+              <button
+                type="button"
+                onClick={() => applyHeal(5)}
+                className="btn-paper-thin flex-1 px-2 font-mono text-sm"
+              >
+                +5
+              </button>
+            </div>
+
+            <div className="flex gap-1.5">
+              <input
+                type="number"
+                min={1}
+                value={hpDeltaInput}
+                onChange={(e) => setHpDeltaInput(e.target.value)}
+                aria-label="Cantidad de daño o curación"
+                className="w-20 min-h-[44px] border-2 border-ink bg-paper-pure text-center font-mono font-bold"
+              />
+              <button
+                type="button"
+                onClick={() => applyDamage(Number(hpDeltaInput) || 0)}
+                className="btn-primary flex-1 text-xs"
+              >
+                Daño
+              </button>
+              <button
+                type="button"
+                onClick={() => applyHeal(Number(hpDeltaInput) || 0)}
+                className="btn-paper flex-1 text-xs"
+              >
+                Curar
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="border-2 border-ink bg-paper p-2 flex flex-col justify-between">
+              <span className="sheet-label text-[10px]">PG Temp.</span>
+              <div className="flex items-center justify-between gap-1 mt-1">
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...character, hpTemp: Math.max(0, character.hpTemp - 1) })}
+                  className="w-8 h-9 border border-ink bg-paper-pure font-mono font-bold"
+                >
+                  -
+                </button>
+                <span className="font-mono font-bold text-lg num">{character.hpTemp}</span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...character, hpTemp: character.hpTemp + 1 })}
+                  className="w-8 h-9 border border-ink bg-paper-pure font-mono font-bold"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="border-2 border-ink bg-paper p-2 flex flex-col justify-between">
+              <span className="sheet-label text-[10px]">Dados Golpe (d{stats.hitDie})</span>
+              <div className="flex items-center justify-between gap-1 mt-1">
+                <button
+                  type="button"
+                  disabled={stats.hitDiceRemaining <= 0}
+                  onClick={() =>
+                    onChange({
+                      ...character,
+                      hitDiceSpent: Math.min(stats.hitDiceTotal, character.hitDiceSpent + 1),
+                    })
+                  }
+                  className="w-8 h-9 border border-ink bg-paper-pure font-mono font-bold disabled:opacity-30"
+                >
+                  -
+                </button>
+                <span className="font-mono font-bold text-base num">
+                  {stats.hitDiceRemaining}/{stats.hitDiceTotal}
+                </span>
+                <button
+                  type="button"
+                  disabled={character.hitDiceSpent <= 0}
+                  onClick={() =>
+                    onChange({
+                      ...character,
+                      hitDiceSpent: Math.max(0, character.hitDiceSpent - 1),
+                    })
+                  }
+                  className="w-8 h-9 border border-ink bg-paper-pure font-mono font-bold disabled:opacity-30"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {!isPlay && (
+          <div className="pt-2 border-t border-ink-rule flex items-center justify-between gap-2 text-xs">
+            <label htmlFor="hp-max-override" className="font-bold">
+              Sobrescribir PG Máx (vacío = automático):
+            </label>
+            <input
+              id="hp-max-override"
+              type="number"
+              min={1}
+              placeholder="Auto"
+              value={character.hpMaxOverride ?? ''}
+              onChange={(e) =>
+                onChange({
+                  ...character,
+                  hpMaxOverride: e.target.value === '' ? null : Math.max(1, Number(e.target.value)),
+                })
+              }
+              className="w-24 min-h-[40px] border-2 border-ink bg-paper-pure text-center font-mono font-bold"
+            />
+          </div>
+        )}
+      </section>
+
+      {/* Descanso Corto / Largo */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button type="button" onClick={onOpenRest} className="btn-paper w-full">
+          <Sun className="w-4 h-4 text-crimson" />
+          <span>Descanso Corto</span>
+        </button>
+        <button type="button" onClick={onOpenRest} className="btn-ink w-full">
+          <Moon className="w-4 h-4" />
+          <span>Descanso Largo</span>
+        </button>
+      </div>
+
+      {/* Salvaciones contra Muerte */}
+      <section className="sheet-box p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="sheet-label text-ink flex items-center gap-1.5">
+            <Skull className="w-4 h-4 text-crimson" /> Salvaciones contra Muerte
+          </span>
+          {isPlay && (
+            <button type="button" onClick={rollDeathSave} className="btn-paper-thin text-xs min-h-[38px] py-1">
+              <Dices className="w-4 h-4 text-crimson" /> Tirar d20
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex items-center justify-between border border-ink p-2 bg-paper">
+            <span className="text-xs font-bold">Éxitos</span>
+            <div className="flex gap-1.5">
+              {[0, 1, 2].map((i) => {
+                const active = character.deathSaves.successes > i;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => toggleDeathSave('successes', i)}
+                    aria-label={`Éxito ${i + 1}`}
+                    className={`w-8 h-8 border-2 border-ink font-mono font-bold ${
+                      active ? 'bg-ink text-white' : 'bg-paper-pure'
+                    }`}
+                  >
+                    {active ? '✓' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border border-ink p-2 bg-paper">
+            <span className="text-xs font-bold text-crimson">Fallos</span>
+            <div className="flex gap-1.5">
+              {[0, 1, 2].map((i) => {
+                const active = character.deathSaves.failures > i;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => toggleDeathSave('failures', i)}
+                    aria-label={`Fallo ${i + 1}`}
+                    className={`w-8 h-8 border-2 border-ink font-mono font-bold ${
+                      active ? 'bg-crimson text-white' : 'bg-paper-pure'
+                    }`}
+                  >
+                    {active ? '✕' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Armas y Ataques */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between border-b-2 border-ink pb-1">
+          <h2 className="sheet-title text-base uppercase tracking-wider flex items-center gap-1.5">
+            <Swords className="w-4 h-4 text-crimson" /> Armas y Ataques
+          </h2>
+          <span className="text-[11px] text-ink-secondary">Maestrías 2024</span>
+        </div>
+
+        {character.weapons.length === 0 ? (
+          <div className="sheet-box-thin p-4 text-center text-xs text-ink-secondary">
+            No tienes armas equipadas. Cambia a <strong>Modo Edición</strong> para añadir armas del catálogo o de la Forja.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {character.weapons.map((wpn) => {
+              const combat = getWeaponCombatStats(wpn, stats);
+              const masteryMeta = wpn.mastery ? WEAPON_MASTERIES[wpn.mastery] : null;
+              const masteryOpen = expandedMasteryId === wpn.id;
+
+              return (
+                <div key={wpn.id} className="sheet-box p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="sheet-title text-base">{wpn.name}</h3>
+                        <span className="font-mono text-[11px] px-1.5 py-0.5 border border-ink bg-paper-muted">
+                          {combat.abilityLabel}
+                        </span>
+                        {masteryMeta && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedMasteryId(masteryOpen ? null : wpn.id)}
+                            className={`text-[10px] font-bold uppercase px-1.5 py-0.5 border ${
+                              wpn.masteryActive
+                                ? 'border-crimson bg-crimson text-white'
+                                : 'border-ink bg-paper text-ink'
+                            }`}
+                          >
+                            Maestría: {masteryMeta.name}
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-ink-secondary mt-0.5">
+                        {wpn.damageType}
+                        {wpn.range ? ` · ${wpn.range}` : ''}
+                        {wpn.properties.length > 0 ? ` · ${wpn.properties.join(', ')}` : ''}
+                      </p>
+                    </div>
+
+                    {!isPlay && (
+                      <button
+                        type="button"
+                        onClick={() => removeWeapon(wpn.id)}
+                        aria-label="Eliminar arma"
+                        className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-crimson text-crimson shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {masteryOpen && masteryMeta && (
+                    <div className="p-2 border-l-2 border-crimson bg-paper text-xs text-ink">
+                      <strong>{masteryMeta.name}:</strong> {masteryMeta.summary}
+                    </div>
+                  )}
+
+                  {isPlay ? (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => performD20Roll(`Ataque: ${wpn.name}`, combat.attackBonus)}
+                        className="btn-paper min-h-[46px] justify-between px-3"
+                      >
+                        <span className="text-xs uppercase">Atacar</span>
+                        <span className="font-mono text-base text-crimson num">
+                          {formatSigned(combat.attackBonus)}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          performFormulaRoll(combat.damageFormula, `Daño: ${wpn.name} (${wpn.damageType})`, 'normal')
+                        }
+                        className="btn-primary min-h-[46px] justify-between px-3"
+                      >
+                        <span className="text-xs uppercase">Daño</span>
+                        <span className="font-mono text-sm num">{combat.damageFormula}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-ink-rule text-xs">
+                      <label>
+                        <span className="text-[10px] font-bold block">Dados daño</span>
+                        <input
+                          className="paper-input min-h-[38px] py-1 font-mono"
+                          value={wpn.damageDice}
+                          onChange={(e) => updateWeapon(wpn.id, { damageDice: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        <span className="text-[10px] font-bold block">Bono Mágico</span>
+                        <input
+                          type="number"
+                          className="paper-input min-h-[38px] py-1 font-mono"
+                          value={wpn.magicBonus}
+                          onChange={(e) =>
+                            updateWeapon(wpn.id, { magicBonus: Number(e.target.value) || 0 })
+                          }
+                        />
+                      </label>
+                      <label>
+                        <span className="text-[10px] font-bold block">Maestría</span>
+                        <select
+                          className="paper-select min-h-[38px] py-1 text-xs"
+                          value={wpn.mastery ?? ''}
+                          onChange={(e) =>
+                            updateWeapon(wpn.id, {
+                              mastery: e.target.value as WeaponMasteryId,
+                              masteryActive: Boolean(e.target.value),
+                            })
+                          }
+                        >
+                          <option value="">Ninguna</option>
+                          {(Object.keys(WEAPON_MASTERIES) as Array<Exclude<WeaponMasteryId, ''>>).map((m) => (
+                            <option key={m} value={m}>
+                              {WEAPON_MASTERIES[m].name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex items-center gap-2 pt-4 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 accent-crimson"
+                          checked={wpn.proficient}
+                          onChange={(e) => updateWeapon(wpn.id, { proficient: e.target.checked })}
+                        />
+                        <span className="font-bold">Comp.</span>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Añadir arma en Modo Edición */}
+        {!isPlay && (
+          <div className="sheet-box-thin p-3 space-y-2.5 bg-paper-pure">
+            <p className="sheet-label text-ink">Añadir Arma (SRD 2024 + Forja)</p>
+            <div className="flex gap-2">
+              <select
+                className="paper-select flex-1 text-sm"
+                value={selectedCatalogWeapon}
+                onChange={(e) => setSelectedCatalogWeapon(e.target.value)}
+              >
+                {allWeapons.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.damageDice} {w.damageType}){w.isHomebrew ? ' [Forja]' : ''}
+                  </option>
+                ))}
+              </select>
+              <button type="button" onClick={addWeaponFromCatalog} className="btn-primary shrink-0">
+                <Plus className="w-4 h-4" /> Añadir
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCustomWeapon((v) => !v)}
+              className="text-xs font-bold underline text-ink-secondary"
+            >
+              {showCustomWeapon ? 'Ocultar arma rápida personalizada' : '+ Crear arma rápida en esta ficha'}
+            </button>
+
+            {showCustomWeapon && (
+              <form onSubmit={addCustomWeapon} className="space-y-2 pt-2 border-t border-ink-rule">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    className="paper-input text-sm"
+                    required
+                    placeholder="Nombre del arma"
+                    value={customWeapon.name}
+                    onChange={(e) => setCustomWeapon({ ...customWeapon, name: e.target.value })}
+                  />
+                  <input
+                    className="paper-input text-sm font-mono"
+                    required
+                    placeholder="Daño (ej. 1d8)"
+                    value={customWeapon.damageDice}
+                    onChange={(e) => setCustomWeapon({ ...customWeapon, damageDice: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    className="paper-select text-xs"
+                    value={customWeapon.damageType}
+                    onChange={(e) => setCustomWeapon({ ...customWeapon, damageType: e.target.value })}
+                  >
+                    {DAMAGE_TYPES.map((dt) => (
+                      <option key={dt} value={dt}>
+                        {dt}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="paper-select text-xs"
+                    value={customWeapon.attackAbility}
+                    onChange={(e) =>
+                      setCustomWeapon({
+                        ...customWeapon,
+                        attackAbility: e.target.value as WeaponAttackAbility,
+                      })
+                    }
+                  >
+                    <option value="fue">FUE</option>
+                    <option value="des">DES</option>
+                    <option value="sutil">Sutil (FUE/DES)</option>
+                    <option value="int">INT</option>
+                    <option value="sab">SAB</option>
+                    <option value="car">CAR</option>
+                  </select>
+                </div>
+                <button type="submit" className="btn-ink w-full text-xs">
+                  Guardar Arma en la Ficha
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Acciones rápidas de combate */}
+      <section className="sheet-box-thin p-3 space-y-2">
+        <p className="sheet-label text-ink">Acciones Rápidas en Combate (2024)</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {QUICK_ACTIONS_2024.map((act) => (
+            <div key={act.name} className="border-l-2 border-ink pl-2 text-xs">
+              <strong>{act.name}:</strong> <span className="text-ink-secondary">{act.desc}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};

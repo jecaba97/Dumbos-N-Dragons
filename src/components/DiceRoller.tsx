@@ -1,0 +1,213 @@
+import React, { useState } from 'react';
+import { Dices, Trash2 } from 'lucide-react';
+import { useAppStore } from '../store/useAppStore';
+import type { RollMode } from '../types/dnd';
+import { Modal } from './ui/Modal';
+
+const QUICK_DICE = [4, 6, 8, 10, 12, 20, 100] as const;
+
+export const DiceRoller: React.FC = () => {
+  const {
+    rollMode,
+    setRollMode,
+    rollHistory,
+    clearRollHistory,
+    performD20Roll,
+    performFormulaRoll,
+    rollerOpen,
+    setRollerOpen,
+  } = useAppStore();
+
+  const [formula, setFormula] = useState('1d20+5');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleQuickDie = (sides: number) => {
+    setError(null);
+    if (sides === 20) {
+      performD20Roll('Tirada d20', 0);
+    } else {
+      performFormulaRoll(`1d${sides}`, `Tirada d${sides}`, 'normal');
+    }
+  };
+
+  const handleCustomSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formula.trim()) return;
+    try {
+      setError(null);
+      performFormulaRoll(formula, `Fórmula (${formula.trim()})`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Fórmula inválida');
+    }
+  };
+
+  return (
+    <>
+      {/* Botón flotante discreto en rojo intenso */}
+      <button
+        type="button"
+        onClick={() => setRollerOpen(true)}
+        aria-label="Abrir lanzador de dados"
+        className="fixed right-4 bottom-[80px] z-30 w-14 h-14 bg-crimson text-white border-2 border-ink shadow-ink flex flex-col items-center justify-center active:translate-y-[1px] active:bg-crimson-dark"
+      >
+        <Dices className="w-6 h-6" />
+        {rollMode !== 'normal' && (
+          <span className="text-[9px] font-mono font-bold uppercase leading-none mt-0.5">
+            {rollMode === 'ventaja' ? 'VEN' : 'DES'}
+          </span>
+        )}
+      </button>
+
+      {/* Bottom Sheet del lanzador */}
+      <Modal
+        open={rollerOpen}
+        onClose={() => setRollerOpen(false)}
+        title="Lanzador de Dados"
+        subtitle="Aplica Ventaja / Desventaja también a las tiradas de la ficha"
+        variant="sheet"
+      >
+        <div className="space-y-4 pb-2">
+          {/* Selector Desventaja / Normal / Ventaja */}
+          <div>
+            <span className="sheet-label block mb-1.5">Modo de Tirada d20</span>
+            <div className="grid grid-cols-3 border-2 border-ink">
+              {(
+                [
+                  { id: 'desventaja', label: 'Desventaja' },
+                  { id: 'normal', label: 'Normal' },
+                  { id: 'ventaja', label: 'Ventaja' },
+                ] as { id: RollMode; label: string }[]
+              ).map((m, idx) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setRollMode(m.id)}
+                  className={`min-h-[44px] text-xs font-bold uppercase tracking-wide ${
+                    idx > 0 ? 'border-l border-ink' : ''
+                  } ${
+                    rollMode === m.id
+                      ? m.id === 'normal'
+                        ? 'bg-ink text-white'
+                        : 'bg-crimson text-white'
+                      : 'bg-paper-pure text-ink hover:bg-paper-muted'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Dados rápidos */}
+          <div>
+            <span className="sheet-label block mb-1.5">Tirada Rápida</span>
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+              {QUICK_DICE.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => handleQuickDie(d)}
+                  className={`min-h-[46px] border-2 border-ink font-mono font-bold text-sm active:translate-y-[1px] ${
+                    d === 20
+                      ? 'bg-crimson text-white hover:bg-crimson-dark'
+                      : 'bg-paper-pure text-ink hover:bg-paper-muted'
+                  }`}
+                >
+                  d{d}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Fórmula libre */}
+          <form onSubmit={handleCustomSubmit} className="space-y-1.5">
+            <label htmlFor="dice-formula-input" className="sheet-label block">
+              Fórmula Libre (ej. 2d6+4, 1d20+7, 4d6kh3)
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="dice-formula-input"
+                type="text"
+                value={formula}
+                onChange={(e) => setFormula(e.target.value)}
+                placeholder="2d6+3"
+                className="paper-input font-mono flex-1"
+              />
+              <button type="submit" className="btn-primary shrink-0 px-5">
+                Tirar
+              </button>
+            </div>
+            {error && <p className="text-xs font-bold text-crimson">{error}</p>}
+          </form>
+
+          {/* Historial de sesión */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between border-b-2 border-ink pb-1">
+              <span className="sheet-label text-ink">Historial de Sesión ({rollHistory.length})</span>
+              {rollHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearRollHistory}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-crimson hover:underline min-h-[32px]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Limpiar
+                </button>
+              )}
+            </div>
+
+            {rollHistory.length === 0 ? (
+              <p className="text-xs text-ink-secondary py-4 text-center">
+                Aún no hay tiradas en esta sesión. Pulsa cualquier dado o atributo en la ficha.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {rollHistory.map((item) => {
+                  const highlight = item.isCrit || item.isFumble;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-2.5 border-2 flex items-center justify-between gap-3 ${
+                        highlight
+                          ? 'border-crimson bg-crimson-soft'
+                          : 'border-ink bg-paper-pure'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-xs">{item.label}</span>
+                          {item.isCrit && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                              Crítico 20
+                            </span>
+                          )}
+                          {item.isFumble && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                              Pifia 1
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-mono text-xs text-ink-secondary break-all mt-0.5">
+                          {item.breakdown}
+                        </p>
+                      </div>
+                      <span
+                        className={`font-mono font-bold text-xl px-2.5 py-1 border-2 shrink-0 num ${
+                          highlight
+                            ? 'bg-crimson text-white border-ink'
+                            : 'bg-paper border-ink text-ink'
+                        }`}
+                      >
+                        {item.total}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+};
