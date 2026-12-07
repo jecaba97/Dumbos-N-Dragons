@@ -5,6 +5,7 @@ import {
 } from '../types/dnd';
 
 const COMPENDIUM_PACKS_KEY = 'dumbos_n_dragons_compendiums_v1';
+export const COMPENDIUM_HASH_PREFIX = '#compendium=';
 
 export interface CompendiumCounts {
   classes: number;
@@ -19,6 +20,80 @@ export interface CompendiumCounts {
 export type CompendiumValidationResult =
   | { ok: true; pack: CompendiumPack; counts: CompendiumCounts }
   | { ok: false; error: string };
+
+export type ParseCompendiumHashResult =
+  | { ok: true; url: string }
+  | { ok: false; error: string };
+
+function isValidHttpUrl(candidate: string): boolean {
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extrae una URL HTTP(S) válida a partir de:
+ * - Una URL directa a un archivo JSON (ej. GitHub Gist Raw)
+ * - Un enlace mágico completo (https://.../#compendium=...)
+ * - Un fragmento hash (#compendium=...)
+ */
+export function extractCompendiumUrl(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  let candidate = trimmed;
+  const hashIndex = trimmed.indexOf(COMPENDIUM_HASH_PREFIX);
+  if (hashIndex !== -1) {
+    const encoded = trimmed.slice(hashIndex + COMPENDIUM_HASH_PREFIX.length).trim();
+    if (!encoded) return null;
+    try {
+      candidate = decodeURIComponent(encoded).trim();
+    } catch {
+      candidate = encoded;
+    }
+  }
+
+  return isValidHttpUrl(candidate) ? candidate : null;
+}
+
+export function parseCompendiumHash(hash: string): ParseCompendiumHashResult | null {
+  if (!hash || !hash.startsWith(COMPENDIUM_HASH_PREFIX)) {
+    return null;
+  }
+
+  const encoded = hash.slice(COMPENDIUM_HASH_PREFIX.length).trim();
+  if (!encoded) {
+    return { ok: false, error: 'El enlace mágico de compendio está vacío.' };
+  }
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(encoded).trim();
+  } catch {
+    return {
+      ok: false,
+      error: 'La URL del compendio en el enlace mágico está mal codificada.',
+    };
+  }
+
+  if (!isValidHttpUrl(decoded)) {
+    return {
+      ok: false,
+      error: 'El enlace mágico no contiene una URL HTTP/HTTPS válida.',
+    };
+  }
+
+  return { ok: true, url: decoded };
+}
+
+export function buildCompendiumMagicLink(rawUrl: string): string {
+  const normalized = extractCompendiumUrl(rawUrl) ?? rawUrl.trim();
+  const base = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  return `${base}${COMPENDIUM_HASH_PREFIX}${encodeURIComponent(normalized)}`;
+}
 
 /**
  * Carga asíncrona y segura de compendios desde IndexedDB.
@@ -92,7 +167,10 @@ function isValidEntityArray(arr: unknown): arr is Array<{ id: string; name: stri
   );
 }
 
-export function validateCompendiumJson(rawJson: string): CompendiumValidationResult {
+export function validateCompendiumJson(
+  rawJson: string,
+  sourceUrl?: string
+): CompendiumValidationResult {
   try {
     const parsed = JSON.parse(rawJson) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -143,6 +221,12 @@ export function validateCompendiumJson(rawJson: string): CompendiumValidationRes
     }
 
     const packId = obj.id.trim();
+    const resolvedSourceUrl =
+      typeof sourceUrl === 'string' && sourceUrl.trim()
+        ? sourceUrl.trim()
+        : typeof obj.sourceUrl === 'string' && obj.sourceUrl.trim()
+          ? obj.sourceUrl.trim()
+          : undefined;
     const pack: CompendiumPack = {
       compendiumSchemaVersion: COMPENDIUM_SCHEMA_VERSION,
       id: packId,
@@ -155,6 +239,7 @@ export function validateCompendiumJson(rawJson: string): CompendiumValidationRes
           : undefined,
       enabled: typeof obj.enabled === 'boolean' ? obj.enabled : true,
       importedAt: new Date().toISOString(),
+      sourceUrl: resolvedSourceUrl,
       classes: Array.isArray(obj.classes)
         ? (obj.classes as CompendiumPack['classes'])!.map((x) => ({ ...x, sourcePackId: packId }))
         : undefined,
@@ -341,6 +426,107 @@ export function createCompendiumTemplate(): CompendiumPack {
       },
     ],
   };
+}
+
+export async function fetchCompendiumFromUrl(
+  rawInput: string
+): Promise<CompendiumValidationResult> {
+  const url = extractCompendiumUrl(rawInput);
+  if (!url) {
+    return {
+      ok: false,
+      error:
+        'Introduce una URL válida (http:// o https://) a un archivo .json o un enlace mágico #compendium=...',
+    };
+  }
+
+  try {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: `Error al descargar el compendio (HTTP ${response.status}). Verifica que la URL Raw sea pública y exista.`,
+      };
+    }
+    const rawText = await response.text();
+    return validateCompendiumJson(rawText, url);
+  } catch {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return {
+        ok: false,
+        error: 'Sin conexión a internet. Conéctate para descargar este compendio remoto.',
+      };
+    }
+    return {
+      ok: false,
+      error:
+        'No se pudo descargar el compendio remoto (posible bloqueo CORS o URL inaccesible). Usa una URL Raw pública como GitHub Gist Raw o pega el JSON manualmente.',
+    };
+  }
+}
+
+function dedupeById<T extends { id: string }>(
+  arrays: Array<T[] | undefined>,
+  unifiedPackId: string
+): T[] | undefined {
+  const map = new Map<string, T>();
+  for (const arr of arrays) {
+    if (!Array.isArray(arr)) continue;
+    for (const item of arr) {
+      map.set(item.id, { ...item, sourcePackId: unifiedPackId });
+    }
+  }
+  return map.size > 0 ? Array.from(map.values()) : undefined;
+}
+
+/**
+ * Fusiona todos los compendios actualmente activos en un único CompendiumPack válido,
+ * eliminando duplicados por id.
+ */
+export function buildUnifiedCompendiumPack(packs: CompendiumPack[]): CompendiumPack | null {
+  const activePacks = packs.filter((p) => p.enabled);
+  if (activePacks.length === 0) return null;
+
+  const unifiedId = 'compendio-unificado-dnd2024';
+  const pack: CompendiumPack = {
+    compendiumSchemaVersion: COMPENDIUM_SCHEMA_VERSION,
+    id: unifiedId,
+    name: 'Compendio Unificado D&D 2024',
+    version: '1.0.0',
+    author: "Dumbos N' Dragons",
+    description: `Fusión de ${activePacks.length} ${
+      activePacks.length === 1 ? 'compendio activo' : 'compendios activos'
+    }: ${activePacks.map((p) => p.name).join(', ')}.`,
+    enabled: true,
+    importedAt: new Date().toISOString(),
+    classes: dedupeById(
+      activePacks.map((p) => p.classes),
+      unifiedId
+    ),
+    subclasses: dedupeById(
+      activePacks.map((p) => p.subclasses),
+      unifiedId
+    ),
+    species: dedupeById(
+      activePacks.map((p) => p.species),
+      unifiedId
+    ),
+    feats: dedupeById(
+      activePacks.map((p) => p.feats),
+      unifiedId
+    ),
+    weapons: dedupeById(
+      activePacks.map((p) => p.weapons),
+      unifiedId
+    ),
+    spells: dedupeById(
+      activePacks.map((p) => p.spells),
+      unifiedId
+    ),
+  };
+
+  if (getCompendiumCounts(pack).total === 0) return null;
+  return pack;
 }
 
 export function triggerCompendiumDownload(filename: string, pack: CompendiumPack): void {

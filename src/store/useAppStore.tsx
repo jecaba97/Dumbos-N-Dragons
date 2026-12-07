@@ -6,6 +6,7 @@ import { SRD_SPECIES } from '../data/species';
 import { SRD_SPELLS } from '../data/spells';
 import { SRD_SUBCLASSES } from '../data/subclasses';
 import {
+  buildUnifiedCompendiumPack,
   loadCompendiumPacks,
   saveCompendiumPacks,
   triggerCompendiumDownload,
@@ -113,9 +114,11 @@ interface AppStoreValue {
   deleteHomebrewWeapon: (id: string) => void;
 
   importCompendiumPack: (pack: CompendiumPack) => Promise<void>;
+  importCompendiumPacks: (packs: CompendiumPack[]) => Promise<void>;
   toggleCompendiumPack: (packId: string) => Promise<void>;
   deleteCompendiumPack: (packId: string) => Promise<void>;
   exportCompendiumPack: (packId: string) => void;
+  exportUnifiedCompendium: () => boolean;
 
   exportCharacterJson: (id: string) => void;
   exportFullBackupJson: () => void;
@@ -461,6 +464,23 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, []);
 
+  const importCompendiumPacks = useCallback(async (incomingPacks: CompendiumPack[]) => {
+    if (incomingPacks.length === 0) return;
+    setCompendiumPacks((prev) => {
+      const next = [...prev];
+      for (const pack of incomingPacks) {
+        const idx = next.findIndex((p) => p.id === pack.id);
+        if (idx >= 0) {
+          next[idx] = pack;
+        } else {
+          next.push(pack);
+        }
+      }
+      void saveCompendiumPacks(next);
+      return next;
+    });
+  }, []);
+
   const toggleCompendiumPack = useCallback(async (packId: string) => {
     setCompendiumPacks((prev) => {
       const next = prev.map((p) => (p.id === packId ? { ...p, enabled: !p.enabled } : p));
@@ -492,6 +512,13 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     },
     [compendiumPacks]
   );
+
+  const exportUnifiedCompendium = useCallback((): boolean => {
+    const unified = buildUnifiedCompendiumPack(compendiumPacks);
+    if (!unified) return false;
+    triggerCompendiumDownload('compendio-unificado-dnd2024.json', unified);
+    return true;
+  }, [compendiumPacks]);
 
   const exportCharacterJson = useCallback(
     (id: string) => {
@@ -709,9 +736,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     upsertHomebrewWeapon,
     deleteHomebrewWeapon,
     importCompendiumPack,
+    importCompendiumPacks,
     toggleCompendiumPack,
     deleteCompendiumPack,
     exportCompendiumPack,
+    exportUnifiedCompendium,
     exportCharacterJson,
     exportFullBackupJson,
     exportHomebrewJson,

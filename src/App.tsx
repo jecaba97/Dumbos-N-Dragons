@@ -1,8 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ImportCharacterModal } from './components/ImportCharacterModal';
+import { ImportCompendiumModal } from './components/ImportCompendiumModal';
 import { LevelUpWizard } from './components/LevelUpWizard';
 import { PrintableSheet } from './components/PrintableSheet';
 import { ShareCharacterModal } from './components/ShareCharacterModal';
+import {
+  fetchCompendiumFromUrl,
+  parseCompendiumHash,
+  type CompendiumCounts,
+} from './engine/compendiumDb';
 import { computeCharacterStats, createBlankCharacter, generateId } from './engine/rules';
 import { clearImportHash, parseImportHash } from './engine/share';
 import { CharacterSheetPage } from './pages/CharacterSheetPage';
@@ -11,7 +17,7 @@ import { CreationWizardPage } from './pages/CreationWizardPage';
 import { ForgePage } from './pages/ForgePage';
 import { HomePage } from './pages/HomePage';
 import { AppStoreProvider, useAppStore } from './store/useAppStore';
-import type { Character } from './types/dnd';
+import type { Character, CompendiumPack } from './types/dnd';
 
 type AppView =
   | { name: 'home' }
@@ -23,6 +29,7 @@ type AppView =
 const AppRouter: React.FC = () => {
   const {
     characters,
+    compendiumPacks,
     allClasses,
     allSubclasses,
     allSpecies,
@@ -31,6 +38,7 @@ const AppRouter: React.FC = () => {
     addCharacter,
     updateCharacter,
     replaceCharacter,
+    importCompendiumPack,
   } = useAppStore();
 
   const [view, setView] = useState<AppView>({ name: 'home' });
@@ -42,16 +50,59 @@ const AppRouter: React.FC = () => {
   const [pendingImportChar, setPendingImportChar] = useState<Character | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
+  // Estado para recepción de enlace mágico #compendium=
+  const [compendiumLoading, setCompendiumLoading] = useState(false);
+  const [compendiumLoadingUrl, setCompendiumLoadingUrl] = useState<string | null>(null);
+  const [pendingCompendium, setPendingCompendium] = useState<{
+    pack: CompendiumPack;
+    counts: CompendiumCounts;
+  } | null>(null);
+  const [compendiumImportError, setCompendiumImportError] = useState<string | null>(null);
+  const [compendiumSaving, setCompendiumSaving] = useState(false);
+  const compendiumRequestIdRef = useRef(0);
+
   const inspectLocationHash = useCallback(() => {
-    const result = parseImportHash(window.location.hash);
-    if (!result) return;
-    if (result.ok) {
-      setImportError(null);
-      setPendingImportChar(result.character);
-    } else {
-      setPendingImportChar(null);
-      setImportError(result.error);
+    const hash = window.location.hash;
+
+    const charResult = parseImportHash(hash);
+    if (charResult) {
+      if (charResult.ok) {
+        setImportError(null);
+        setPendingImportChar(charResult.character);
+      } else {
+        setPendingImportChar(null);
+        setImportError(charResult.error);
+      }
+      return;
     }
+
+    const compResult = parseCompendiumHash(hash);
+    if (!compResult) return;
+
+    const requestId = ++compendiumRequestIdRef.current;
+    if (!compResult.ok) {
+      setCompendiumLoading(false);
+      setCompendiumLoadingUrl(null);
+      setPendingCompendium(null);
+      setCompendiumImportError(compResult.error);
+      return;
+    }
+
+    setCompendiumImportError(null);
+    setPendingCompendium(null);
+    setCompendiumLoading(true);
+    setCompendiumLoadingUrl(compResult.url);
+
+    void fetchCompendiumFromUrl(compResult.url).then((res) => {
+      if (compendiumRequestIdRef.current !== requestId) return;
+      setCompendiumLoading(false);
+      setCompendiumLoadingUrl(null);
+      if (res.ok) {
+        setPendingCompendium({ pack: res.pack, counts: res.counts });
+      } else {
+        setCompendiumImportError(res.error);
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -124,6 +175,35 @@ const AppRouter: React.FC = () => {
     setPendingImportChar(null);
     setImportError(null);
   };
+
+  const handleConfirmCompendiumImport = async (pack: CompendiumPack) => {
+    setCompendiumSaving(true);
+    await importCompendiumPack(pack);
+    setCompendiumSaving(false);
+    compendiumRequestIdRef.current += 1;
+    clearImportHash();
+    setPendingCompendium(null);
+    setCompendiumImportError(null);
+    setCompendiumLoading(false);
+    setCompendiumLoadingUrl(null);
+  };
+
+  const handleCancelCompendiumImport = () => {
+    compendiumRequestIdRef.current += 1;
+    clearImportHash();
+    setPendingCompendium(null);
+    setCompendiumImportError(null);
+    setCompendiumLoading(false);
+    setCompendiumLoadingUrl(null);
+  };
+
+  const existingCompendiumForPending = useMemo(
+    () =>
+      pendingCompendium
+        ? compendiumPacks.find((p) => p.id === pendingCompendium.pack.id) ?? null
+        : null,
+    [pendingCompendium, compendiumPacks]
+  );
 
   const levelUpChar = levelUpCharId
     ? characters.find((c) => c.id === levelUpCharId) ?? null
@@ -232,6 +312,17 @@ const AppRouter: React.FC = () => {
           onConfirmImport={handleConfirmUrlImport}
           onReplaceCharacter={handleReplaceUrlImport}
           onCancel={handleCancelUrlImport}
+        />
+
+        <ImportCompendiumModal
+          loading={compendiumLoading}
+          loadingUrl={compendiumLoadingUrl}
+          pendingCompendium={pendingCompendium}
+          errorMessage={compendiumImportError}
+          existingPack={existingCompendiumForPending}
+          saving={compendiumSaving}
+          onConfirmImport={handleConfirmCompendiumImport}
+          onCancel={handleCancelCompendiumImport}
         />
       </div>
 

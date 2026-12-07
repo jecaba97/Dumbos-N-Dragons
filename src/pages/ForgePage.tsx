@@ -1,19 +1,33 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
+  ClipboardPaste,
+  Copy,
   Database,
   Download,
   FileJson,
+  Globe,
   Hammer,
+  Layers,
+  Link2,
+  Loader2,
   Pencil,
   Plus,
+  QrCode,
+  RefreshCw,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Modal } from '../components/ui/Modal';
 import { ABILITY_KEYS, ABILITY_LABELS, DAMAGE_TYPES, SKILLS_LIST, WEAPON_MASTERIES } from '../data/constants';
 import {
+  buildCompendiumMagicLink,
   createCompendiumTemplate,
+  extractCompendiumUrl,
+  fetchCompendiumFromUrl,
   formatCompendiumCounts,
   getCompendiumCounts,
   triggerCompendiumDownload,
@@ -64,9 +78,11 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
     upsertHomebrewWeapon,
     deleteHomebrewWeapon,
     importCompendiumPack,
+    importCompendiumPacks,
     toggleCompendiumPack,
     deleteCompendiumPack,
     exportCompendiumPack,
+    exportUnifiedCompendium,
     exportHomebrewJson,
   } = useAppStore();
 
@@ -563,9 +579,11 @@ export const ForgePage: React.FC<ForgePageProps> = ({ onBack }) => {
             packs={compendiumPacks}
             loaded={compendiumsLoaded}
             onImport={importCompendiumPack}
+            onImportMany={importCompendiumPacks}
             onToggle={toggleCompendiumPack}
             onDelete={deleteCompendiumPack}
             onExport={exportCompendiumPack}
+            onExportUnified={exportUnifiedCompendium}
           />
         )}
       </main>
@@ -1653,52 +1671,249 @@ const SubclassEditor: React.FC<{
 
 /* =================== GESTIÓN DE COMPENDIOS JSON (INDEXEDDB) =================== */
 
+interface PreviewPackEntry {
+  pack: CompendiumPack;
+  counts: CompendiumCounts;
+}
+
 const CompendiumsPanel: React.FC<{
   packs: CompendiumPack[];
   loaded: boolean;
   onImport: (pack: CompendiumPack) => Promise<void>;
+  onImportMany: (packs: CompendiumPack[]) => Promise<void>;
   onToggle: (packId: string) => Promise<void>;
   onDelete: (packId: string) => Promise<void>;
   onExport: (packId: string) => void;
-}> = ({ packs, loaded, onImport, onToggle, onDelete, onExport }) => {
+  onExportUnified: () => boolean;
+}> = ({
+  packs,
+  loaded,
+  onImport,
+  onImportMany,
+  onToggle,
+  onDelete,
+  onExport,
+  onExportUnified,
+}) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [preview, setPreview] = useState<{ pack: CompendiumPack; counts: CompendiumCounts } | null>(
-    null
-  );
+  const [previews, setPreviews] = useState<PreviewPackEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Importar desde URL / enlace mágico
+  const [urlInput, setUrlInput] = useState('');
+  const [fetchingUrl, setFetchingUrl] = useState(false);
+
+  // Modal Pegar JSON
+  const [pasteModalOpen, setPasteModalOpen] = useState(false);
+  const [pasteJsonText, setPasteJsonText] = useState('');
+  const [pasteError, setPasteError] = useState<string | null>(null);
+
+  // Actualización individual de compendios con sourceUrl
+  const [updatingPackId, setUpdatingPackId] = useState<string | null>(null);
+
+  // Sección / Generador de Enlace Mágico y QR
+  const [qrSectionOpen, setQrSectionOpen] = useState(false);
+  const [qrRawUrl, setQrRawUrl] = useState('');
+  const [qrCopied, setQrCopied] = useState(false);
+  const [qrCopyError, setQrCopyError] = useState<string | null>(null);
+
+  const activePacksCount = useMemo(
+    () => packs.filter((p) => p.enabled).length,
+    [packs]
+  );
+
+  const normalizedQrUrl = useMemo(() => extractCompendiumUrl(qrRawUrl), [qrRawUrl]);
+  const generatedMagicLink = useMemo(
+    () => (normalizedQrUrl ? buildCompendiumMagicLink(normalizedQrUrl) : ''),
+    [normalizedQrUrl]
+  );
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+
+    const files = Array.from(fileList);
+    e.target.value = '';
     setError(null);
     setSuccessMsg(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = validateCompendiumJson(String(reader.result ?? ''));
-      if (res.ok) {
-        setPreview({ pack: res.pack, counts: res.counts });
-      } else {
-        setPreview(null);
-        setError(res.error);
+
+    const validEntries: PreviewPackEntry[] = [];
+    const errors: string[] = [];
+
+    const contents = await Promise.all(
+      files.map(async (file) => {
+        try {
+          const text = await file.text();
+          return { name: file.name, text, readError: null as string | null };
+        } catch {
+          return { name: file.name, text: '', readError: 'No se pudo leer el archivo.' };
+        }
+      })
+    );
+
+    for (const item of contents) {
+      if (item.readError) {
+        errors.push(`${item.name}: ${item.readError}`);
+        continue;
       }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+      const res = validateCompendiumJson(item.text);
+      if (res.ok) {
+        validEntries.push({ pack: res.pack, counts: res.counts });
+      } else {
+        errors.push(files.length > 1 ? `${item.name}: ${res.error}` : res.error);
+      }
+    }
+
+    setPreviews(validEntries);
+    if (errors.length > 0) {
+      setError(errors.join(' | '));
+    }
+  };
+
+  const handleLoadFromUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!urlInput.trim()) return;
+    setError(null);
+    setSuccessMsg(null);
+    setFetchingUrl(true);
+
+    const res = await fetchCompendiumFromUrl(urlInput);
+    setFetchingUrl(false);
+
+    if (res.ok) {
+      setPreviews([{ pack: res.pack, counts: res.counts }]);
+      setUrlInput('');
+    } else {
+      setPreviews([]);
+      setError(res.error);
+    }
+  };
+
+  const handleReadClipboardForPaste = async () => {
+    setPasteError(null);
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+        const text = await navigator.clipboard.readText();
+        if (text.trim()) {
+          setPasteJsonText(text);
+        } else {
+          setPasteError('El portapapeles está vacío.');
+        }
+      } else {
+        setPasteError('Tu navegador no permite leer el portapapeles automáticamente. Pega el JSON manualmente abajo.');
+      }
+    } catch {
+      setPasteError('No se pudo acceder al portapapeles. Pega el bloque JSON manualmente en el cuadro.');
+    }
+  };
+
+  const handleValidatePastedJson = () => {
+    setPasteError(null);
+    if (!pasteJsonText.trim()) {
+      setPasteError('Pega un bloque JSON válido antes de continuar.');
+      return;
+    }
+    const res = validateCompendiumJson(pasteJsonText);
+    if (res.ok) {
+      setError(null);
+      setSuccessMsg(null);
+      setPreviews([{ pack: res.pack, counts: res.counts }]);
+      setPasteModalOpen(false);
+      setPasteJsonText('');
+    } else {
+      setPasteError(res.error);
+    }
   };
 
   const handleConfirmImport = async () => {
-    if (!preview) return;
+    if (previews.length === 0) return;
     setSaving(true);
-    await onImport(preview.pack);
+    if (previews.length === 1) {
+      await onImport(previews[0].pack);
+      setSuccessMsg(
+        `Compendio "${previews[0].pack.name}" guardado en IndexedDB (${formatCompendiumCounts(
+          previews[0].counts
+        )}).`
+      );
+    } else {
+      await onImportMany(previews.map((p) => p.pack));
+      setSuccessMsg(
+        `${previews.length} compendios guardados en IndexedDB: ${previews
+          .map((p) => p.pack.name)
+          .join(', ')}.`
+      );
+    }
     setSaving(false);
-    setSuccessMsg(
-      `Compendio "${preview.pack.name}" guardado en IndexedDB (${formatCompendiumCounts(
-        preview.counts
-      )}).`
-    );
-    setPreview(null);
+    setPreviews([]);
+  };
+
+  const handleUpdateFromSource = async (pack: CompendiumPack) => {
+    if (!pack.sourceUrl) return;
+    setError(null);
+    setSuccessMsg(null);
+    setUpdatingPackId(pack.id);
+
+    const res = await fetchCompendiumFromUrl(pack.sourceUrl);
+    setUpdatingPackId(null);
+
+    if (res.ok) {
+      const updatedPack: CompendiumPack = {
+        ...res.pack,
+        enabled: pack.enabled,
+      };
+      await onImport(updatedPack);
+      setSuccessMsg(
+        `Compendio "${updatedPack.name}" actualizado (v${updatedPack.version} · ${formatCompendiumCounts(
+          res.counts
+        )}).`
+      );
+    } else {
+      setError(`Error al actualizar "${pack.name}": ${res.error}`);
+    }
+  };
+
+  const handleExportUnified = () => {
+    setError(null);
+    setSuccessMsg(null);
+    const ok = onExportUnified();
+    if (ok) {
+      setSuccessMsg('Compendio unificado exportado como "compendio-unificado-dnd2024.json".');
+    } else {
+      setError('No hay compendios activos con contenido para exportar.');
+    }
+  };
+
+  const handleCopyMagicLink = async () => {
+    if (!generatedMagicLink) return;
+    setQrCopyError(null);
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(generatedMagicLink);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = generatedMagicLink;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setQrCopied(true);
+      window.setTimeout(() => setQrCopied(false), 2500);
+    } catch {
+      setQrCopyError('No se pudo copiar automáticamente. Selecciona el enlace manualmente abajo.');
+    }
+  };
+
+  const handleOpenQrForPack = (sourceUrl: string) => {
+    setQrRawUrl(sourceUrl);
+    setQrCopied(false);
+    setQrCopyError(null);
+    setQrSectionOpen(true);
   };
 
   const handleDownloadTemplate = () => {
@@ -1707,43 +1922,120 @@ const CompendiumsPanel: React.FC<{
 
   return (
     <div className="space-y-4">
-      {/* Acciones principales: Importar + Descargar plantilla */}
-      <div className="sheet-box p-4 space-y-3">
+      {/* Acciones principales de importación y herramientas */}
+      <div className="sheet-box p-4 space-y-3.5">
         <div className="flex items-start gap-2.5">
           <Database className="w-5 h-5 text-crimson shrink-0 mt-0.5" />
           <div>
             <h2 className="sheet-title text-base">Compendios JSON (IndexedDB)</h2>
             <p className="text-xs text-ink-secondary mt-0.5">
-              Importa paquetes grandes de subclases, especies con linajes, dotes, armas y conjuros sin ocupar espacio en <code>localStorage</code>.
+              Importa paquetes de subclases, especies con linajes, dotes, armas y conjuros desde archivo, URL remota, enlace mágico o portapapeles sin ocupar espacio en <code>localStorage</code>.
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {/* Importar desde URL o enlace mágico */}
+        <form onSubmit={handleLoadFromUrl} className="space-y-1.5 pt-1">
+          <label className="sheet-label flex items-center gap-1.5">
+            <Globe className="w-3.5 h-3.5 text-crimson" />
+            Importar desde URL o Enlace Mágico
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="https://gist.githubusercontent.com/.../compendio.json o #compendium=..."
+              className="paper-input flex-1 text-xs font-mono"
+              disabled={fetchingUrl}
+            />
+            <button
+              type="submit"
+              disabled={fetchingUrl || !urlInput.trim()}
+              className="btn-primary sm:w-auto shrink-0 text-xs min-h-[44px] px-4"
+            >
+              {fetchingUrl ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Cargando...</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-4 h-4" />
+                  <span>Cargar URL</span>
+                </>
+              )}
+            </button>
+          </div>
+          <p className="text-[11px] text-ink-muted">
+            Acepta enlaces directos a JSON (ej. GitHub Gist Raw) o enlaces mágicos completos <code>#compendium=...</code> (ideal para PWA instalada en iOS).
+          </p>
+        </form>
+
+        {/* Botonera rápida */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="btn-primary w-full"
+            className="btn-primary w-full text-xs"
           >
             <Upload className="w-4 h-4" />
-            <span>Importar Compendio (.json)</span>
+            <span>Importar Archivos (.json)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPasteError(null);
+              setPasteModalOpen(true);
+            }}
+            className="btn-paper w-full text-xs"
+          >
+            <ClipboardPaste className="w-4 h-4 text-crimson" />
+            <span>Pegar JSON</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportUnified}
+            disabled={activePacksCount === 0}
+            className="btn-paper w-full text-xs disabled:opacity-50"
+            title={
+              activePacksCount === 0
+                ? 'Activa al menos un compendio para exportar la fusión'
+                : 'Fusiona todos los compendios activos sin duplicados'
+            }
+          >
+            <Layers className="w-4 h-4 text-crimson" />
+            <span>Exportar Compendio Unificado</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadTemplate}
-            className="btn-paper w-full"
+            className="btn-paper w-full text-xs"
           >
             <FileJson className="w-4 h-4 text-crimson" />
             <span>Descargar plantilla JSON</span>
           </button>
         </div>
 
+        {/* Botón para desplegar/ocultar generador de Enlace Mágico / QR */}
+        <button
+          type="button"
+          onClick={() => setQrSectionOpen((prev) => !prev)}
+          className={`w-full text-xs ${qrSectionOpen ? 'btn-ink' : 'btn-paper'}`}
+        >
+          <QrCode className={`w-4 h-4 ${qrSectionOpen ? 'text-crimson' : 'text-crimson'}`} />
+          <span>{qrSectionOpen ? 'Ocultar Generador de Enlace Mágico / QR' : 'Crear Enlace Mágico / QR'}</span>
+        </button>
+
         <input
           ref={fileInputRef}
           type="file"
           accept=".json,application/json"
-          onChange={handleFileChange}
+          multiple
+          onChange={(e) => void handleFileChange(e)}
           className="hidden"
         />
 
@@ -1769,35 +2061,47 @@ const CompendiumsPanel: React.FC<{
           </div>
         )}
 
-        {/* Vista previa antes de confirmar importación */}
-        {preview && (
-          <div className="border-2 border-crimson bg-crimson-soft/30 p-3.5 space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="sheet-label text-crimson">Vista Previa de Importación</p>
-                <h3 className="sheet-title text-base">{preview.pack.name}</h3>
-                <p className="text-xs text-ink-secondary">
-                  ID: <span className="font-mono">{preview.pack.id}</span> · v{preview.pack.version}
-                  {preview.pack.author ? ` · por ${preview.pack.author}` : ''}
-                </p>
-              </div>
+        {/* Vista previa antes de confirmar importación (uno o varios compendios) */}
+        {previews.length > 0 && (
+          <div className="border-2 border-crimson bg-crimson-soft/30 p-3.5 space-y-3">
+            <div>
+              <p className="sheet-label text-crimson">
+                Vista Previa de Importación ({previews.length}{' '}
+                {previews.length === 1 ? 'compendio' : 'compendios'})
+              </p>
             </div>
 
-            {preview.pack.description && (
-              <p className="text-xs text-ink">{preview.pack.description}</p>
-            )}
-
-            <div className="bg-paper-pure border border-ink p-2.5 text-xs">
-              <p className="font-bold text-ink">Contenido detectado:</p>
-              <p className="font-mono text-crimson font-bold mt-0.5">
-                {formatCompendiumCounts(preview.counts)}
-              </p>
+            <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+              {previews.map((entry) => (
+                <div key={entry.pack.id} className="bg-paper-pure border border-ink p-3 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="sheet-title text-base break-words">{entry.pack.name}</h3>
+                      <p className="text-xs text-ink-secondary">
+                        ID: <span className="font-mono">{entry.pack.id}</span> · v{entry.pack.version}
+                        {entry.pack.author ? ` · por ${entry.pack.author}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  {entry.pack.description && (
+                    <p className="text-xs text-ink">{entry.pack.description}</p>
+                  )}
+                  <p className="font-mono text-crimson font-bold text-xs">
+                    {formatCompendiumCounts(entry.counts)}
+                  </p>
+                  {entry.pack.sourceUrl && (
+                    <p className="text-[11px] font-mono text-ink-muted truncate" title={entry.pack.sourceUrl}>
+                      Origen: {entry.pack.sourceUrl}
+                    </p>
+                  )}
+                </div>
+              ))}
             </div>
 
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setPreview(null)}
+                onClick={() => setPreviews([])}
                 className="btn-paper-thin flex-1 text-xs"
               >
                 Cancelar
@@ -1805,16 +2109,115 @@ const CompendiumsPanel: React.FC<{
               <button
                 type="button"
                 disabled={saving}
-                onClick={handleConfirmImport}
+                onClick={() => void handleConfirmImport()}
                 className="btn-primary flex-1 text-xs min-h-[42px]"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>{saving ? 'Guardando...' : 'Confirmar Importación'}</span>
+                <span>
+                  {saving
+                    ? 'Guardando...'
+                    : previews.length === 1
+                      ? 'Confirmar Importación'
+                      : `Importar ${previews.length} Compendios`}
+                </span>
               </button>
             </div>
           </div>
         )}
       </div>
+
+      {/* Sección Generador de Enlace Mágico / QR para DMs */}
+      {qrSectionOpen && (
+        <section className="sheet-box p-4 space-y-3.5 border-2 border-ink">
+          <div className="flex items-start justify-between gap-2 border-b border-ink pb-2">
+            <div>
+              <h3 className="sheet-title text-base flex items-center gap-1.5">
+                <QrCode className="w-4 h-4 text-crimson" />
+                Crear Enlace Mágico / QR
+              </h3>
+              <p className="text-xs text-ink-secondary mt-0.5">
+                Pega la URL Raw de tu GitHub Gist o servidor público para que tus jugadores escaneen e importen el compendio al instante.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label className="sheet-label block mb-1">URL Raw del JSON del compendio</label>
+            <input
+              type="url"
+              value={qrRawUrl}
+              onChange={(e) => {
+                setQrRawUrl(e.target.value);
+                setQrCopied(false);
+                setQrCopyError(null);
+              }}
+              placeholder="https://gist.githubusercontent.com/usuario/id/raw/compendio.json"
+              className="paper-input font-mono text-xs"
+            />
+          </div>
+
+          {qrRawUrl.trim() && !normalizedQrUrl && (
+            <p className="text-xs font-bold text-crimson">
+              Introduce una URL válida que empiece por <code>https://</code> o <code>http://</code>.
+            </p>
+          )}
+
+          {generatedMagicLink && (
+            <div className="space-y-3 pt-1">
+              <div className="bg-white border-2 border-black p-4 flex flex-col items-center justify-center shadow-ink">
+                <QRCodeSVG
+                  value={generatedMagicLink}
+                  size={216}
+                  level="M"
+                  bgColor="#FFFFFF"
+                  fgColor="#000000"
+                  includeMargin={false}
+                />
+                <div className="mt-3 pt-2 border-t border-ink-rule w-full flex items-center justify-between text-[11px] font-mono text-ink-secondary">
+                  <span className="inline-flex items-center gap-1 font-bold text-ink">
+                    <QrCode className="w-3.5 h-3.5 text-crimson" />
+                    Enlace Mágico de Compendio
+                  </span>
+                  <span>{generatedMagicLink.length} car.</span>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="sheet-label block">Enlace mágico generado</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={generatedMagicLink}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="paper-input font-mono text-[11px]"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyMagicLink()}
+                className={`w-full shadow-ink ${qrCopied ? 'btn-ink' : 'btn-primary'}`}
+              >
+                {qrCopied ? (
+                  <>
+                    <Check className="w-4 h-4 text-crimson" />
+                    <span>¡Enlace copiado al portapapeles!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    <span>Copiar enlace</span>
+                  </>
+                )}
+              </button>
+
+              {qrCopyError && (
+                <p className="text-xs font-bold text-crimson">{qrCopyError}</p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Lista de compendios instalados */}
       <section className="space-y-2.5">
@@ -1827,11 +2230,12 @@ const CompendiumsPanel: React.FC<{
 
         {packs.length === 0 ? (
           <div className="sheet-box p-6 text-center text-sm text-ink-secondary">
-            No tienes compendios instalados. Descarga la plantilla JSON para crear tu primer paquete o importa uno existente.
+            No tienes compendios instalados. Descarga la plantilla JSON para crear tu primer paquete, importa archivos o pega una URL remota arriba.
           </div>
         ) : (
           packs.map((pack) => {
             const counts = getCompendiumCounts(pack);
+            const isUpdating = updatingPackId === pack.id;
             return (
               <div
                 key={pack.id}
@@ -1853,6 +2257,11 @@ const CompendiumsPanel: React.FC<{
                       >
                         {pack.enabled ? 'Activo' : 'Inactivo'}
                       </span>
+                      {pack.sourceUrl && (
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 border border-ink bg-paper-pure text-ink">
+                          Remoto
+                        </span>
+                      )}
                     </div>
                     {pack.author && (
                       <p className="text-[11px] text-ink-secondary mt-0.5">Autor: {pack.author}</p>
@@ -1863,6 +2272,14 @@ const CompendiumsPanel: React.FC<{
                     <p className="font-mono text-xs text-ink-secondary mt-1.5">
                       {formatCompendiumCounts(counts)}
                     </p>
+                    {pack.sourceUrl && (
+                      <p
+                        className="font-mono text-[11px] text-ink-muted truncate mt-1"
+                        title={pack.sourceUrl}
+                      >
+                        URL: {pack.sourceUrl}
+                      </p>
+                    )}
                   </div>
 
                   {/* Interruptor Activar / Desactivar */}
@@ -1880,7 +2297,32 @@ const CompendiumsPanel: React.FC<{
                   </button>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-ink-rule">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-ink-rule">
+                  {pack.sourceUrl && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() => void handleUpdateFromSource(pack)}
+                        className="btn-paper-thin text-xs min-h-[38px] px-3"
+                        title="Volver a descargar y sobrescribir desde su URL remota"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-crimson ${isUpdating ? 'animate-spin' : ''}`}
+                        />
+                        <span>{isUpdating ? 'Actualizando...' : 'Actualizar'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenQrForPack(pack.sourceUrl!)}
+                        className="btn-paper-thin text-xs min-h-[38px] px-3"
+                        title="Generar Enlace Mágico y código QR"
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-crimson" />
+                        <span>QR</span>
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => onExport(pack.id)}
@@ -1903,6 +2345,69 @@ const CompendiumsPanel: React.FC<{
           })
         )}
       </section>
+
+      {/* Modal rápido: Pegar bloque JSON */}
+      <Modal
+        open={pasteModalOpen}
+        onClose={() => {
+          setPasteModalOpen(false);
+          setPasteError(null);
+        }}
+        title="Pegar Compendio JSON"
+        subtitle="Importa directamente sin crear archivos"
+      >
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <label className="sheet-label">Contenido JSON (compendiumSchemaVersion: 1)</label>
+            <button
+              type="button"
+              onClick={() => void handleReadClipboardForPaste()}
+              className="btn-paper-thin text-[11px] min-h-[34px] px-2.5"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5 text-crimson" />
+              <span>Pegar del portapapeles</span>
+            </button>
+          </div>
+
+          <textarea
+            rows={10}
+            value={pasteJsonText}
+            onChange={(e) => {
+              setPasteJsonText(e.target.value);
+              setPasteError(null);
+            }}
+            placeholder='{"compendiumSchemaVersion": 1, "id": "mi-compendio", "name": "Mi Compendio", ...}'
+            className="paper-textarea font-mono text-xs"
+          />
+
+          {pasteError && (
+            <div className="p-2.5 border-2 border-crimson bg-crimson-soft text-xs font-semibold text-crimson-dark">
+              {pasteError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setPasteModalOpen(false);
+                setPasteError(null);
+              }}
+              className="btn-paper"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleValidatePastedJson}
+              className="btn-primary shadow-ink"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Validar JSON</span>
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

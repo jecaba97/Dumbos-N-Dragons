@@ -409,6 +409,7 @@ export interface CompendiumPack {
   description?: string;
   enabled: boolean;
   importedAt?: string;
+  sourceUrl?: string;
   classes?: ClassDefinition[];
   subclasses?: SubclassDefinition[];
   species?: SpeciesDefinition[];
