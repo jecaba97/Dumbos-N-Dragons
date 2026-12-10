@@ -1,8 +1,40 @@
-import type { DiceRollEntry, RollMode } from '../types/dnd';
+import type { DiceRollEntry, DiceRollFollowUpDamage, RollMode } from '../types/dnd';
 import { formatSigned, generateId } from './rules';
 
 function randomDie(sides: number): number {
   return Math.floor(Math.random() * sides) + 1;
+}
+
+/**
+ * Duplica la cantidad de dados de una fórmula de daño para golpes críticos (20 natural),
+ * manteniendo los modificadores fijos sin duplicar.
+ * Ejemplo: "1d8+4" -> "2d8+4", "2d6+1d4+3" -> "4d6+2d4+3", "d12-1" -> "2d12-1".
+ */
+export function buildCriticalDamageFormula(rawFormula: string): string {
+  const cleaned = rawFormula.trim().toLowerCase().replace(/\s+/g, '');
+  if (!cleaned) return rawFormula;
+
+  const tokenRegex = /([+-]?)(\d*d\d+(?:k[hl]\d+)?|\d+)/g;
+  const matches = [...cleaned.matchAll(tokenRegex)];
+  if (matches.length === 0 || matches.map((m) => m[0]).join('') !== cleaned) {
+    return rawFormula;
+  }
+
+  return matches
+    .map((m) => {
+      const sign = m[1] || '';
+      const term = m[2];
+      const diceMatch = /^(\d*)d(\d+)(k[hl]\d+)?$/.exec(term);
+      if (!diceMatch) {
+        return `${sign}${term}`;
+      }
+      const count = diceMatch[1] ? parseInt(diceMatch[1], 10) : 1;
+      const sides = diceMatch[2];
+      const keep = diceMatch[3] ?? '';
+      const doubled = Math.min(50, Math.max(1, count) * 2);
+      return `${sign}${doubled}d${sides}${keep}`;
+    })
+    .join('');
 }
 
 /**
@@ -11,7 +43,8 @@ function randomDie(sides: number): number {
 export function rollD20Check(
   label: string,
   modifier: number,
-  mode: RollMode = 'normal'
+  mode: RollMode = 'normal',
+  followUpDamage?: Omit<DiceRollFollowUpDamage, 'isCrit'>
 ): DiceRollEntry {
   const d1 = randomDie(20);
   const d2 = mode === 'normal' ? null : randomDie(20);
@@ -36,6 +69,7 @@ export function rollD20Check(
   const total = kept + modifier;
   const modPart = modifier !== 0 ? ` ${modifier > 0 ? '+' : '-'} ${Math.abs(modifier)}` : '';
   const breakdown = `${dicePart}${modPart} = ${total}`;
+  const isCrit = kept === 20;
 
   return {
     id: generateId('roll'),
@@ -47,8 +81,17 @@ export function rollD20Check(
     keptRolls: [kept],
     modifier,
     total,
-    isCrit: kept === 20,
+    isCrit,
     isFumble: kept === 1,
+    followUpDamage: followUpDamage
+      ? {
+          ...followUpDamage,
+          formula: isCrit
+            ? buildCriticalDamageFormula(followUpDamage.formula)
+            : followUpDamage.formula,
+          isCrit,
+        }
+      : undefined,
     breakdown,
   };
 }
@@ -60,7 +103,8 @@ export function rollD20Check(
 export function rollFormula(
   rawFormula: string,
   label = 'Tirada libre',
-  mode: RollMode = 'normal'
+  mode: RollMode = 'normal',
+  isCriticalDamage = false
 ): DiceRollEntry {
   const cleaned = rawFormula.trim().toLowerCase().replace(/\s+/g, '');
 
@@ -141,6 +185,7 @@ export function rollFormula(
     total,
     isCrit,
     isFumble,
+    isCriticalDamage: isCriticalDamage || undefined,
     breakdown: `${parts.join('')} = ${total}`,
   };
 }

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   Dices,
+  Flame,
+  Focus,
   Footprints,
   Heart,
   Moon,
@@ -10,10 +12,12 @@ import {
   Sun,
   Swords,
   Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import { DAMAGE_TYPES, WEAPON_MASTERIES } from '../../data/constants';
 import { SRD_ARMORS } from '../../data/equipment';
+import { buildCriticalDamageFormula } from '../../engine/dice';
 import { formatSigned, generateId, getWeaponCombatStats } from '../../engine/rules';
 import { useAppStore } from '../../store/useAppStore';
 import type {
@@ -23,6 +27,28 @@ import type {
   WeaponAttackAbility,
   WeaponMasteryId,
 } from '../../types/dnd';
+import { ClassResourcesSection } from './ClassResourcesSection';
+import { ConditionsConcentrationSection } from './ConditionsConcentrationSection';
+
+interface ConcentrationAlertState {
+  spellName: string;
+  damage: number;
+  dc: number;
+  fellToZero: boolean;
+  rollResult?: {
+    total: number;
+    passed: boolean;
+    breakdown: string;
+  };
+}
+
+interface WeaponAttackResultState {
+  weaponId: string;
+  total: number;
+  isCrit: boolean;
+  isFumble: boolean;
+  damageFormula: string;
+}
 
 interface TabCombateProps {
   character: Character;
@@ -68,6 +94,8 @@ export const TabCombate: React.FC<TabCombateProps> = ({
     range: '',
   });
   const [expandedMasteryId, setExpandedMasteryId] = useState<string | null>(null);
+  const [concentrationAlert, setConcentrationAlert] = useState<ConcentrationAlertState | null>(null);
+  const [lastWeaponAttack, setLastWeaponAttack] = useState<WeaponAttackResultState | null>(null);
 
   const hpPercent = Math.max(0, Math.min(100, Math.round((character.hpCurrent / stats.hpMax) * 100)));
 
@@ -82,6 +110,40 @@ export const TabCombate: React.FC<TabCombateProps> = ({
       hpTemp: character.hpTemp - absorbed,
       hpCurrent: nextHp,
     });
+
+    if (character.concentrationSpell) {
+      const dc = Math.max(10, Math.floor(dmg / 2));
+      setConcentrationAlert({
+        spellName: character.concentrationSpell,
+        damage: dmg,
+        dc,
+        fellToZero: nextHp === 0,
+      });
+    }
+  };
+
+  const rollConcentrationSave = () => {
+    if (!concentrationAlert) return;
+    const res = performD20Roll(
+      `Concentración (${concentrationAlert.spellName} · CD ${concentrationAlert.dc})`,
+      stats.savingThrows.con.total
+    );
+    setConcentrationAlert({
+      ...concentrationAlert,
+      rollResult: {
+        total: res.total,
+        passed: res.total >= concentrationAlert.dc,
+        breakdown: res.breakdown,
+      },
+    });
+  };
+
+  const endConcentrationFromAlert = () => {
+    onChange({
+      ...character,
+      concentrationSpell: null,
+    });
+    setConcentrationAlert(null);
   };
 
   const applyHeal = (amount: number) => {
@@ -514,6 +576,80 @@ export const TabCombate: React.FC<TabCombateProps> = ({
         )}
       </section>
 
+      {/* Alerta automática de Concentración tras recibir daño */}
+      {concentrationAlert && character.concentrationSpell && (
+        <section
+          role="alert"
+          className="border-2 border-ink bg-crimson-soft p-3.5 space-y-2.5 shadow-ink"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2 min-w-0">
+              <Focus className="w-5 h-5 text-crimson shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wide text-crimson">
+                  Chequeo de Concentración
+                </p>
+                <p className="text-sm font-bold text-ink">
+                  {concentrationAlert.spellName} · Daño recibido: {concentrationAlert.damage} →{' '}
+                  <span className="font-mono text-crimson">CD {concentrationAlert.dc}</span>
+                </p>
+                {concentrationAlert.fellToZero && (
+                  <p className="text-xs font-bold text-crimson mt-0.5">
+                    Has caído a 0 PG (Inconsciente): pierdes la concentración automáticamente.
+                  </p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConcentrationAlert(null)}
+              aria-label="Cerrar alerta de concentración"
+              className="w-8 h-8 flex items-center justify-center border border-ink bg-paper-pure shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {concentrationAlert.rollResult && (
+            <div
+              className={`p-2 border-2 text-xs font-mono flex items-center justify-between gap-2 ${
+                concentrationAlert.rollResult.passed
+                  ? 'border-ink bg-paper-pure text-ink'
+                  : 'border-crimson bg-crimson text-white'
+              }`}
+            >
+              <span className="truncate">{concentrationAlert.rollResult.breakdown}</span>
+              <strong className="shrink-0 uppercase">
+                {concentrationAlert.rollResult.passed ? '¡Mantenida!' : '¡Rota!'}
+              </strong>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {!concentrationAlert.fellToZero && (
+              <button
+                type="button"
+                onClick={rollConcentrationSave}
+                className="btn-primary flex-1 text-xs min-h-[42px]"
+              >
+                <Dices className="w-4 h-4" />
+                <span>
+                  Tirar Salv. CON ({formatSigned(stats.savingThrows.con.total)}) · CD{' '}
+                  {concentrationAlert.dc}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={endConcentrationFromAlert}
+              className="btn-paper text-xs min-h-[42px] px-3 text-crimson"
+            >
+              Terminar concentración
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Descanso Corto / Largo */}
       <div className="grid grid-cols-2 gap-2.5">
         <button type="button" onClick={onOpenRest} className="btn-paper w-full">
@@ -525,6 +661,20 @@ export const TabCombate: React.FC<TabCombateProps> = ({
           <span>Descanso Largo</span>
         </button>
       </div>
+
+      {/* Estados D&D 2024 y Concentración */}
+      <ConditionsConcentrationSection
+        character={character}
+        stats={stats}
+        onChange={onChange}
+      />
+
+      {/* Rastreador táctil de Recursos de Clase */}
+      <ClassResourcesSection
+        character={character}
+        mode={mode}
+        onChange={onChange}
+      />
 
       {/* Salvaciones contra Muerte */}
       <section className="sheet-box p-3.5 space-y-2.5">
@@ -655,27 +805,121 @@ export const TabCombate: React.FC<TabCombateProps> = ({
                   )}
 
                   {isPlay ? (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => performD20Roll(`Ataque: ${wpn.name}`, combat.attackBonus)}
-                        className="btn-paper min-h-[46px] justify-between px-3"
-                      >
-                        <span className="text-xs uppercase">Atacar</span>
-                        <span className="font-mono text-base text-crimson num">
-                          {formatSigned(combat.attackBonus)}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          performFormulaRoll(combat.damageFormula, `Daño: ${wpn.name} (${wpn.damageType})`, 'normal')
-                        }
-                        className="btn-primary min-h-[46px] justify-between px-3"
-                      >
-                        <span className="text-xs uppercase">Daño</span>
-                        <span className="font-mono text-sm num">{combat.damageFormula}</span>
-                      </button>
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = performD20Roll(
+                              `Ataque: ${wpn.name}`,
+                              combat.attackBonus,
+                              undefined,
+                              {
+                                label: wpn.name,
+                                formula: combat.damageFormula,
+                                damageType: wpn.damageType,
+                              }
+                            );
+                            setLastWeaponAttack({
+                              weaponId: wpn.id,
+                              total: res.total,
+                              isCrit: res.isCrit,
+                              isFumble: res.isFumble,
+                              damageFormula: res.isCrit
+                                ? buildCriticalDamageFormula(combat.damageFormula)
+                                : combat.damageFormula,
+                            });
+                          }}
+                          className="btn-paper min-h-[46px] justify-between px-3"
+                        >
+                          <span className="text-xs uppercase">Atacar</span>
+                          <span className="font-mono text-base text-crimson num">
+                            {formatSigned(combat.attackBonus)}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            performFormulaRoll(
+                              combat.damageFormula,
+                              `Daño: ${wpn.name} (${wpn.damageType})`,
+                              'normal'
+                            )
+                          }
+                          className="btn-primary min-h-[46px] justify-between px-3"
+                        >
+                          <span className="text-xs uppercase">Daño</span>
+                          <span className="font-mono text-sm num">{combat.damageFormula}</span>
+                        </button>
+                      </div>
+
+                      {/* Flujo inmediato tras tirada de ataque: botón vinculado de Tirar daño + Crítico 20 natural */}
+                      {lastWeaponAttack && lastWeaponAttack.weaponId === wpn.id && (
+                        <div
+                          className={`p-2 border-2 flex items-center justify-between gap-2 ${
+                            lastWeaponAttack.isCrit
+                              ? 'border-crimson bg-crimson-soft'
+                              : 'border-ink bg-paper'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-bold text-xs num">
+                                Ataque: {lastWeaponAttack.total}
+                              </span>
+                              {lastWeaponAttack.isCrit && (
+                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                                  ¡20 Natural · Crítico!
+                                </span>
+                              )}
+                              {lastWeaponAttack.isFumble && (
+                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-ink text-white">
+                                  Pifia 1
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const isCrit = lastWeaponAttack.isCrit;
+                                const dmgFormula = lastWeaponAttack.damageFormula;
+                                performFormulaRoll(
+                                  dmgFormula,
+                                  isCrit
+                                    ? `Daño Crítico: ${wpn.name} (${wpn.damageType})`
+                                    : `Daño: ${wpn.name} (${wpn.damageType})`,
+                                  'normal',
+                                  isCrit
+                                );
+                                setLastWeaponAttack(null);
+                              }}
+                              className={`min-h-[38px] px-2.5 py-1 border-2 border-ink font-bold text-xs flex items-center gap-1.5 ${
+                                lastWeaponAttack.isCrit
+                                  ? 'bg-crimson text-white hover:bg-crimson-dark'
+                                  : 'bg-ink text-white hover:bg-ink-secondary'
+                              }`}
+                            >
+                              <Flame className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {lastWeaponAttack.isCrit
+                                  ? `Tirar daño crítico (${lastWeaponAttack.damageFormula})`
+                                  : `Tirar daño (${lastWeaponAttack.damageFormula})`}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setLastWeaponAttack(null)}
+                              aria-label="Cerrar resultado de ataque"
+                              className="w-8 h-8 flex items-center justify-center border border-ink bg-paper-pure"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-ink-rule text-xs">

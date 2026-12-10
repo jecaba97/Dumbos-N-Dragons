@@ -163,7 +163,7 @@ export const DiceRoller: React.FC = () => {
             ) : (
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                 {rollHistory.map((item) => {
-                  const highlight = item.isCrit || item.isFumble;
+                  const highlight = item.isCrit || item.isFumble || Boolean(item.isCriticalDamage);
                   return (
                     <div
                       key={item.id}
@@ -179,6 +179,11 @@ export const DiceRoller: React.FC = () => {
                           {item.isCrit && (
                             <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
                               Crítico 20
+                            </span>
+                          )}
+                          {item.isCriticalDamage && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                              Daño Crítico
                             </span>
                           )}
                           {item.isFumble && (

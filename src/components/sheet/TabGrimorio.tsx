@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Dices,
+  Focus,
   Plus,
   Search,
   Sparkles,
@@ -101,6 +102,14 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
     onChange({
       ...character,
       spells: character.spells.map((s) => (s.id === id ? { ...s, prepared: !s.prepared } : s)),
+    });
+  };
+
+  const toggleConcentrationSpell = (spellName: string) => {
+    const isSame = character.concentrationSpell === spellName;
+    onChange({
+      ...character,
+      concentrationSpell: isSame ? null : spellName,
     });
   };
 
@@ -319,6 +328,30 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
           </span>
         </button>
       </div>
+
+      {/* Banner de Concentración activa */}
+      {character.concentrationSpell && (
+        <div className="p-3 border-2 border-crimson bg-crimson-soft flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Focus className="w-4 h-4 text-crimson shrink-0" />
+            <div className="min-w-0">
+              <span className="sheet-label text-[10px] block text-crimson">
+                Concentración activa
+              </span>
+              <p className="text-sm font-bold text-ink truncate">
+                {character.concentrationSpell}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onChange({ ...character, concentrationSpell: null })}
+            className="min-h-[38px] px-2.5 border-2 border-ink bg-paper-pure text-xs font-bold text-crimson shrink-0"
+          >
+            Terminar
+          </button>
+        </div>
+      )}
 
       {/* Espacios de Conjuro */}
       <section className="sheet-box p-4 space-y-3">
@@ -590,6 +623,25 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
                         </button>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          {sp.concentration && (
+                            <button
+                              type="button"
+                              onClick={() => toggleConcentrationSpell(sp.name)}
+                              title={
+                                character.concentrationSpell === sp.name
+                                  ? 'Terminar concentración'
+                                  : 'Activar concentración en este conjuro'
+                              }
+                              className={`min-h-[38px] px-2 text-[10px] font-bold uppercase border flex items-center gap-1 ${
+                                character.concentrationSpell === sp.name
+                                  ? 'bg-crimson text-white border-ink'
+                                  : 'bg-paper-pure text-crimson border-crimson hover:bg-crimson-soft'
+                              }`}
+                            >
+                              <Focus className="w-3 h-3" />
+                              <span>{character.concentrationSpell === sp.name ? 'Activa' : 'Conc.'}</span>
+                            </button>
+                          )}
                           {sp.isCharacterSpell && sp.level > 0 && (
                             <button
                               type="button"

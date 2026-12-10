@@ -55,6 +55,39 @@ export type FeatCategory = 'origen' | 'general';
 
 export type RollMode = 'desventaja' | 'normal' | 'ventaja';
 
+export type ConditionId =
+  | 'agarrado'
+  | 'apresado'
+  | 'asustado'
+  | 'aturdido'
+  | 'cegado'
+  | 'derribado'
+  | 'encantado'
+  | 'ensordecido'
+  | 'envenenado'
+  | 'invisible'
+  | 'paralizado'
+  | 'petrificado'
+  | 'restringido'
+  | 'inconsciente';
+
+export type ResourceRecharge = 'short' | 'long' | 'manual';
+
+export interface ClassResource {
+  id: string;
+  name: string;
+  max: number;
+  used: number;
+  recharge: ResourceRecharge;
+}
+
+export interface DiceRollFollowUpDamage {
+  label: string;
+  formula: string;
+  damageType?: string;
+  isCrit: boolean;
+}
+
 export interface PassiveModifiers {
   abilityBonuses?: Partial<Record<AbilityKey, number>>;
   initiativeProficiency?: boolean;
@@ -368,6 +401,12 @@ export interface Character {
   initiativeMiscBonus: number;
   weapons: CharacterWeapon[];
 
+  // Modo Partida: Estados 2024, Concentración y Recursos de Clase
+  activeConditions: ConditionId[];
+  exhaustionLevel: number;
+  concentrationSpell: string | null;
+  classResources: ClassResource[];
+
   // Conjuros
   spellcastingAbilityOverride: AbilityKey | null;
   spellSlotsSpent: Record<number, number>;
@@ -444,6 +483,8 @@ export interface DiceRollEntry {
   total: number;
   isCrit: boolean;
   isFumble: boolean;
+  isCriticalDamage?: boolean;
+  followUpDamage?: DiceRollFollowUpDamage;
   breakdown: string;
 }
 

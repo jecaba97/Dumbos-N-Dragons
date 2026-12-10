@@ -106,6 +106,13 @@ export function parseImportHash(hash: string): DecodeShareResult | null {
       },
       hpRolls: Array.isArray(raw.hpRolls) && raw.hpRolls.length > 0 ? raw.hpRolls : blank.hpRolls,
       weapons: Array.isArray(raw.weapons) ? raw.weapons : [],
+      activeConditions: Array.isArray(raw.activeConditions) ? raw.activeConditions : [],
+      exhaustionLevel: Math.max(0, Math.min(6, Math.floor(Number(raw.exhaustionLevel) || 0))),
+      concentrationSpell:
+        typeof raw.concentrationSpell === 'string' && raw.concentrationSpell.trim()
+          ? raw.concentrationSpell.trim()
+          : null,
+      classResources: Array.isArray(raw.classResources) ? raw.classResources : [],
       spells: Array.isArray(raw.spells) ? raw.spells : [],
       inventory: Array.isArray(raw.inventory) ? raw.inventory : [],
       selectedFeats: Array.isArray(raw.selectedFeats) ? raw.selectedFeats : [],

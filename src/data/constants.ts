@@ -1,4 +1,10 @@
-import type { AbilityKey, SkillKey, WeaponMasteryId } from '../types/dnd';
+import type {
+  AbilityKey,
+  ConditionId,
+  ResourceRecharge,
+  SkillKey,
+  WeaponMasteryId,
+} from '../types/dnd';
 
 export const ABILITY_KEYS: AbilityKey[] = ['fue', 'des', 'con', 'int', 'sab', 'car'];
 
@@ -214,4 +220,133 @@ export const COMMON_LANGUAGES = [
   'Silvano',
   'Infracomún',
   'Primordial',
+];
+
+export interface ConditionMeta {
+  id: ConditionId;
+  name: string;
+  summary: string;
+}
+
+export const CONDITIONS_2024: ConditionMeta[] = [
+  {
+    id: 'agarrado',
+    name: 'Agarrado',
+    summary:
+      'Tu velocidad es 0 y no puedes beneficiarte de bonos a la velocidad. Tienes Desventaja en ataques contra cualquier objetivo que no sea quien te agarra. Quien te agarra puede arrastrarte (a mitad de velocidad salvo que sea dos tamaños mayor).',
+  },
+  {
+    id: 'apresado',
+    name: 'Apresado',
+    summary:
+      'Tu velocidad es 0. Los ataques contra ti tienen Ventaja y tus tiradas de ataque tienen Desventaja. Tienes Desventaja en tiradas de salvación de Destreza.',
+  },
+  {
+    id: 'asustado',
+    name: 'Asustado',
+    summary:
+      'Tienes Desventaja en pruebas de característica y tiradas de ataque mientras la fuente de tu miedo esté en tu línea de visión. No puedes acercarte voluntariamente a ella.',
+  },
+  {
+    id: 'aturdido',
+    name: 'Aturdido',
+    summary:
+      'Estás Incapacitado (sin acciones, acciones adicionales ni reacciones y pierdes Concentración). Fallas automáticamente salvaciones de FUE y DES. Los ataques contra ti tienen Ventaja.',
+  },
+  {
+    id: 'cegado',
+    name: 'Cegado',
+    summary:
+      'No puedes ver y fallas automáticamente cualquier prueba que requiera vista. Los ataques contra ti tienen Ventaja y tus tiradas de ataque tienen Desventaja.',
+  },
+  {
+    id: 'derribado',
+    name: 'Derribado',
+    summary:
+      'Solo puedes arrastrarte (coste doble de movimiento) hasta levantarte (cuesta la mitad de tu velocidad). Tus ataques tienen Desventaja. Ataques a 5 pies contra ti tienen Ventaja; a más de 5 pies, Desventaja.',
+  },
+  {
+    id: 'encantado',
+    name: 'Encantado',
+    summary:
+      'No puedes atacar a quien te encantó ni elegirlo como objetivo de efectos dañinos. Quien te encantó tiene Ventaja en pruebas de característica para interactuar socialmente contigo.',
+  },
+  {
+    id: 'ensordecido',
+    name: 'Ensordecido',
+    summary:
+      'No puedes oír y fallas automáticamente cualquier prueba de característica que requiera audición.',
+  },
+  {
+    id: 'envenenado',
+    name: 'Envenenado',
+    summary:
+      'Tienes Desventaja en tiradas de ataque y pruebas de característica.',
+  },
+  {
+    id: 'invisible',
+    name: 'Invisible',
+    summary:
+      'Tienes Ventaja en tiradas de Iniciativa. No puedes ser visto sin sentidos especiales (oculto a la vista). Tus ataques tienen Ventaja y los ataques contra ti tienen Desventaja (salvo si el enemigo te ve).',
+  },
+  {
+    id: 'paralizado',
+    name: 'Paralizado',
+    summary:
+      'Estás Incapacitado y no puedes moverte ni hablar (pierdes Concentración). Fallas automáticamente salvaciones de FUE y DES. Los ataques contra ti tienen Ventaja y los impactos a 5 pies son críticos automáticos.',
+  },
+  {
+    id: 'petrificado',
+    name: 'Petrificado',
+    summary:
+      'Te conviertes en piedra (peso x10), quedas Incapacitado y no puedes moverte ni hablar. Fallas salvaciones de FUE y DES; ataques contra ti tienen Ventaja. Resistencia a todo daño e inmunidad a veneno.',
+  },
+  {
+    id: 'restringido',
+    name: 'Restringido',
+    summary:
+      'Tu velocidad es 0 y no puedes beneficiarte de bonos de velocidad. Los ataques contra ti tienen Ventaja, tus ataques tienen Desventaja y tienes Desventaja en salvaciones de DES.',
+  },
+  {
+    id: 'inconsciente',
+    name: 'Inconsciente',
+    summary:
+      'Incapacitado y Derribado; sueltas lo que sostienes y pierdes Concentración. No puedes moverte ni hablar. Fallas salvaciones de FUE y DES. Ataques contra ti tienen Ventaja y los impactos a 5 pies son críticos.',
+  },
+];
+
+export const EXHAUSTION_MAX_LEVEL = 6;
+
+export function getExhaustionSummary(level: number): string {
+  if (level <= 0) {
+    return 'Sin agotamiento. En D&D 2024, cada nivel aplica -2 a todas las pruebas d20 y -5 pies de velocidad (nivel 6: muerte).';
+  }
+  if (level >= EXHAUSTION_MAX_LEVEL) {
+    return 'Nivel 6 (Muerte): El personaje muere por agotamiento extremo.';
+  }
+  return `Penalizador de -${level * 2} a todas las pruebas d20 (ataques, salvaciones y pruebas de característica) y -${level * 5} pies a tu velocidad. Un Descanso Largo reduce 1 nivel.`;
+}
+
+export const RESOURCE_RECHARGE_LABELS: Record<ResourceRecharge, string> = {
+  short: 'Descanso Corto',
+  long: 'Descanso Largo',
+  manual: 'Manual',
+};
+
+export interface ClassResourcePreset {
+  name: string;
+  defaultMax: number;
+  recharge: ResourceRecharge;
+}
+
+export const CLASS_RESOURCE_PRESETS: ClassResourcePreset[] = [
+  { name: 'Furia', defaultMax: 2, recharge: 'long' },
+  { name: 'Inspiración Bárdica', defaultMax: 3, recharge: 'long' },
+  { name: 'Puntos de Concentración', defaultMax: 2, recharge: 'short' },
+  { name: 'Canalizar Divinidad', defaultMax: 2, recharge: 'short' },
+  { name: 'Imposición de Manos', defaultMax: 5, recharge: 'long' },
+  { name: 'Acción Súbita', defaultMax: 1, recharge: 'short' },
+  { name: 'Tomar Aliento', defaultMax: 2, recharge: 'short' },
+  { name: 'Forma Salvaje', defaultMax: 2, recharge: 'short' },
+  { name: 'Puntos de Hechicería', defaultMax: 2, recharge: 'long' },
 ];

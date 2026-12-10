@@ -24,6 +24,11 @@ export const RestModal: React.FC<RestModalProps> = ({
 
   const conMod = stats.abilities.con.mod;
   const maxSpendable = stats.hitDiceRemaining;
+  const classResources = character.classResources ?? [];
+  const shortRestResources = classResources.filter((r) => r.recharge === 'short');
+  const longRestResources = classResources.filter(
+    (r) => r.recharge === 'short' || r.recharge === 'long'
+  );
 
   const handleShortRestRoll = () => {
     const count = Math.min(maxSpendable, Math.max(0, diceToSpend));
@@ -64,6 +69,13 @@ export const RestModal: React.FC<RestModalProps> = ({
               <p className="text-xs text-ink-secondary">
                 Gasta Dados de Golpe (1d{stats.hitDie} {formatSigned(conMod)} CON cada uno).
                 {stats.spellcastingType === 'pact' && ' Recupera tus espacios de Magia de Pacto.'}
+                {shortRestResources.length > 0 && (
+                  <>
+                    {' '}
+                    Recarga:{' '}
+                    <strong>{shortRestResources.map((r) => r.name).join(', ')}</strong>.
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -130,6 +142,14 @@ export const RestModal: React.FC<RestModalProps> = ({
               <p className="text-xs text-ink-secondary">
                 Restaura todos los PG ({stats.hpMax}), <strong>todos los Dados de Golpe (regla 2024)</strong>,
                 todos los espacios de conjuro y reinicia salvaciones contra muerte.
+                {longRestResources.length > 0 && (
+                  <>
+                    {' '}
+                    Recarga:{' '}
+                    <strong>{longRestResources.map((r) => r.name).join(', ')}</strong>.
+                  </>
+                )}
+                {(character.exhaustionLevel ?? 0) > 0 && ' Reduce 1 nivel de Agotamiento.'}
                 {character.speciesId === 'humano' && ' Además activa Inspiración Heroica (Ingenioso).'}
               </p>
             </div>

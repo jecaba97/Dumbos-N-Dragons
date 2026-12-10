@@ -157,6 +157,11 @@ export function createBlankCharacter(partial?: Partial<Character>): Character {
     initiativeMiscBonus: 0,
     weapons: [],
 
+    activeConditions: [],
+    exhaustionLevel: 0,
+    concentrationSpell: null,
+    classResources: [],
+
     spellcastingAbilityOverride: null,
     spellSlotsSpent: {},
     spellSlotsMaxOverride: {},
@@ -645,6 +650,11 @@ export function applyLongRest(
   stats: DerivedCharacterStats
 ): Character {
   const isHuman = character.speciesId === 'humano';
+  const rechargedResources = (character.classResources ?? []).map((res) =>
+    res.recharge === 'short' || res.recharge === 'long' ? { ...res, used: 0 } : res
+  );
+  const nextExhaustion = Math.max(0, (character.exhaustionLevel ?? 0) - 1);
+
   return {
     ...character,
     hpCurrent: stats.hpMax,
@@ -653,6 +663,8 @@ export function applyLongRest(
     deathSaves: { successes: 0, failures: 0 },
     spellSlotsSpent: {},
     pactSlotsSpent: 0,
+    classResources: rechargedResources,
+    exhaustionLevel: nextExhaustion,
     heroicInspiration: isHuman ? true : character.heroicInspiration,
     updatedAt: new Date().toISOString(),
   };
@@ -666,11 +678,16 @@ export function applyShortRest(
 ): Character {
   const newSpent = Math.min(stats.hitDiceTotal, character.hitDiceSpent + Math.max(0, diceSpentNow));
   const newHp = Math.min(stats.hpMax, character.hpCurrent + Math.max(0, healedHp));
+  const rechargedResources = (character.classResources ?? []).map((res) =>
+    res.recharge === 'short' ? { ...res, used: 0 } : res
+  );
+
   return {
     ...character,
     hpCurrent: newHp,
     hitDiceSpent: newSpent,
     pactSlotsSpent: stats.spellcastingType === 'pact' ? 0 : character.pactSlotsSpent,
+    classResources: rechargedResources,
     updatedAt: new Date().toISOString(),
   };
 }

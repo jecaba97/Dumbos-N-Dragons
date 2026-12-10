@@ -21,6 +21,7 @@ import {
   type ClassDefinition,
   type CompendiumPack,
   type DiceRollEntry,
+  type DiceRollFollowUpDamage,
   type ExportBundle,
   type FeatDefinition,
   type HomebrewCatalog,
@@ -56,6 +57,13 @@ function loadInitialData(): AppStorageData {
       ? parsed.characters.slice(0, MAX_CHARACTERS).map((c) => ({
           ...createBlankCharacter(),
           ...c,
+          activeConditions: Array.isArray(c.activeConditions) ? c.activeConditions : [],
+          exhaustionLevel: Math.max(0, Math.min(6, Math.floor(Number(c.exhaustionLevel) || 0))),
+          concentrationSpell:
+            typeof c.concentrationSpell === 'string' && c.concentrationSpell.trim()
+              ? c.concentrationSpell
+              : null,
+          classResources: Array.isArray(c.classResources) ? c.classResources : [],
           schemaVersion: SCHEMA_VERSION,
         }))
       : [];
@@ -132,8 +140,18 @@ interface AppStoreValue {
   lastRoll: DiceRollEntry | null;
   clearLastRoll: () => void;
   clearRollHistory: () => void;
-  performD20Roll: (label: string, modifier: number, overrideMode?: RollMode) => DiceRollEntry;
-  performFormulaRoll: (formula: string, label?: string, overrideMode?: RollMode) => DiceRollEntry;
+  performD20Roll: (
+    label: string,
+    modifier: number,
+    overrideMode?: RollMode,
+    followUpDamage?: Omit<DiceRollFollowUpDamage, 'isCrit'>
+  ) => DiceRollEntry;
+  performFormulaRoll: (
+    formula: string,
+    label?: string,
+    overrideMode?: RollMode,
+    isCriticalDamage?: boolean
+  ) => DiceRollEntry;
   rollerOpen: boolean;
   setRollerOpen: (open: boolean) => void;
 }
@@ -684,8 +702,13 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const performD20Roll = useCallback(
-    (label: string, modifier: number, overrideMode?: RollMode) => {
-      const entry = rollD20Check(label, modifier, overrideMode ?? rollMode);
+    (
+      label: string,
+      modifier: number,
+      overrideMode?: RollMode,
+      followUpDamage?: Omit<DiceRollFollowUpDamage, 'isCrit'>
+    ) => {
+      const entry = rollD20Check(label, modifier, overrideMode ?? rollMode, followUpDamage);
       setRollHistory((prev) => [entry, ...prev].slice(0, 50));
       setLastRoll(entry);
       return entry;
@@ -694,8 +717,13 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const performFormulaRoll = useCallback(
-    (formula: string, label?: string, overrideMode?: RollMode) => {
-      const entry = rollFormula(formula, label ?? formula, overrideMode ?? rollMode);
+    (
+      formula: string,
+      label?: string,
+      overrideMode?: RollMode,
+      isCriticalDamage = false
+    ) => {
+      const entry = rollFormula(formula, label ?? formula, overrideMode ?? rollMode, isCriticalDamage);
       setRollHistory((prev) => [entry, ...prev].slice(0, 50));
       setLastRoll(entry);
       return entry;
