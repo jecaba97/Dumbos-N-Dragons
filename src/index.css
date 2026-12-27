@@ -689,39 +689,52 @@
    ========================================================= */
 @keyframes dnd-crit-flash {
   0% {
-    border-color: var(--theme-accent);
-    box-shadow: 0 0 0 0 var(--theme-accent), 2px 2px 0px var(--theme-accent);
+    transform: scale(1);
+    outline: 0px solid var(--theme-accent);
+    outline-offset: 0px;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--theme-accent) 70%, transparent), 2px 2px 0px var(--theme-accent);
   }
-  35% {
-    border-color: var(--theme-accent);
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--theme-accent) 45%, transparent), 2px 2px 0px var(--theme-accent);
+  30% {
+    transform: scale(1.045);
+    outline: 3px solid var(--theme-accent);
+    outline-offset: 3px;
+    box-shadow: 0 0 18px 4px color-mix(in srgb, var(--theme-accent) 55%, transparent), 2px 2px 0px var(--theme-accent);
   }
-  70% {
-    border-color: var(--theme-accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 25%, transparent), 2px 2px 0px var(--theme-accent);
+  65% {
+    transform: scale(1.015);
+    outline: 2px solid color-mix(in srgb, var(--theme-accent) 70%, transparent);
+    outline-offset: 5px;
+    box-shadow: 0 0 10px 2px color-mix(in srgb, var(--theme-accent) 30%, transparent), 2px 2px 0px var(--theme-accent);
   }
   100% {
-    border-color: var(--theme-accent);
+    transform: scale(1);
+    outline: 0px solid transparent;
+    outline-offset: 6px;
     box-shadow: 0 0 0 0 transparent, 2px 2px 0px var(--theme-shadow);
   }
 }
 
 @keyframes dnd-fumble-shake {
-  0%,
-  100% {
-    transform: translateX(0);
+  0% {
+    transform: translateX(0px);
   }
-  20% {
-    transform: translateX(-4px);
+  15% {
+    transform: translateX(-7px);
   }
-  40% {
-    transform: translateX(4px);
+  30% {
+    transform: translateX(7px);
+  }
+  45% {
+    transform: translateX(-5px);
   }
   60% {
-    transform: translateX(-4px);
+    transform: translateX(5px);
   }
   80% {
-    transform: translateX(4px);
+    transform: translateX(-2px);
+  }
+  100% {
+    transform: translateX(0px);
   }
 }
 
@@ -741,11 +754,13 @@
 }
 
 .animate-dnd-crit {
-  animation: dnd-crit-flash 450ms ease-out both;
+  animation: dnd-crit-flash 650ms ease-out both;
+  will-change: transform, box-shadow;
 }
 
 .animate-dnd-fumble {
-  animation: dnd-fumble-shake 240ms ease-in-out both;
+  animation: dnd-fumble-shake 450ms ease-in-out both;
+  will-change: transform;
 }
 
 .animate-dnd-hp-pulse {

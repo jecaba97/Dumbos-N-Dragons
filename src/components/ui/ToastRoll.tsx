@@ -17,8 +17,17 @@ export const ToastRoll: React.FC = () => {
 
   if (!lastRoll) return null;
 
-  const isSpecial = lastRoll.isCrit || lastRoll.isFumble || Boolean(lastRoll.isCriticalDamage);
+  const isD20Check = /^(?:1?d20|2d20k[hl]1)(?:[+-]\d+)?$/i.test(lastRoll.formula.trim());
+  const isCritD20 = isD20Check && lastRoll.isCrit;
+  const isFumbleD20 = isD20Check && lastRoll.isFumble;
+  const isCritDmg = Boolean(lastRoll.isCriticalDamage);
+  const isAccentCard = isCritD20 || isCritDmg;
   const followUp = lastRoll.followUpDamage;
+  const toastAnimClass = isCritD20
+    ? 'animate-dnd-crit'
+    : isFumbleD20
+      ? 'animate-dnd-fumble'
+      : '';
 
   const handleFollowUpDamage = () => {
     if (!followUp) return;
@@ -32,13 +41,31 @@ export const ToastRoll: React.FC = () => {
     });
   };
 
+  const cardStyle: React.CSSProperties | undefined = isAccentCard
+    ? {
+        backgroundColor: 'var(--theme-accent)',
+        color: 'var(--theme-accent-fg)',
+        borderColor: 'var(--theme-accent)',
+      }
+    : isFumbleD20
+      ? {
+          backgroundColor: 'var(--theme-subtle)',
+          color: 'var(--theme-ink)',
+          borderColor: 'var(--theme-ink)',
+        }
+      : undefined;
+
   return (
     <div className="fixed top-16 inset-x-3 z-40 max-w-xl mx-auto pointer-events-none">
       <div
-        className={`pointer-events-auto border-2 p-3 space-y-2.5 shadow-ink ${
-          isSpecial
-            ? 'bg-crimson text-white border-ink'
-            : 'bg-paper-pure text-ink border-ink'
+        key={lastRoll.id}
+        style={cardStyle}
+        className={`pointer-events-auto p-3 space-y-2.5 shadow-ink ${toastAnimClass} ${
+          isAccentCard
+            ? 'border-[3px] border-solid'
+            : isFumbleD20
+              ? 'border-[3px] border-dashed'
+              : 'border-2 bg-paper-pure text-ink border-ink'
         }`}
       >
         <div className="flex items-center justify-between gap-3">
@@ -51,37 +78,80 @@ export const ToastRoll: React.FC = () => {
             className="flex items-center gap-3 min-w-0 flex-1 text-left"
           >
             <div
-              className={`w-12 h-12 shrink-0 border-2 flex flex-col items-center justify-center font-mono font-bold num ${
-                isSpecial
-                  ? 'bg-paper-pure text-crimson border-ink'
-                  : 'bg-ink text-white border-ink'
-              }`}
+              className="w-12 h-12 shrink-0 border-2 flex flex-col items-center justify-center font-mono font-bold num"
+              style={
+                isAccentCard
+                  ? {
+                      backgroundColor: 'var(--theme-accent-fg)',
+                      color: 'var(--theme-accent)',
+                      borderColor: 'var(--theme-border)',
+                    }
+                  : isFumbleD20
+                    ? {
+                        backgroundColor: 'var(--theme-ink)',
+                        color: 'var(--theme-surface)',
+                        borderColor: 'var(--theme-ink)',
+                      }
+                    : {
+                        backgroundColor: 'var(--theme-ink)',
+                        color: 'var(--theme-surface)',
+                        borderColor: 'var(--theme-border)',
+                      }
+              }
             >
               <span className="text-xl leading-none">{lastRoll.total}</span>
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <Dices className={`w-4 h-4 shrink-0 ${isSpecial ? 'text-white' : 'text-crimson'}`} />
+                <Dices
+                  className="w-4 h-4 shrink-0"
+                  style={{
+                    color: isAccentCard
+                      ? 'var(--theme-accent-fg)'
+                      : isFumbleD20
+                        ? 'var(--theme-ink)'
+                        : 'var(--theme-accent)',
+                  }}
+                />
                 <span className="font-bold text-sm truncate">{lastRoll.label}</span>
-                {lastRoll.isCrit && (
-                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-ink text-white">
-                    ¡Crítico 20!
+                {isCritD20 && (
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 leading-none border"
+                    style={{
+                      backgroundColor: 'var(--theme-accent-fg)',
+                      color: 'var(--theme-accent)',
+                      borderColor: 'var(--theme-accent-fg)',
+                    }}
+                  >
+                    ★ CRÍTICO
                   </span>
                 )}
-                {lastRoll.isCriticalDamage && (
-                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-ink text-white">
+                {isCritDmg && (
+                  <span
+                    className="text-[10px] font-bold uppercase px-1.5 py-0.5 leading-none"
+                    style={{
+                      backgroundColor: 'var(--theme-ink)',
+                      color: 'var(--theme-surface)',
+                    }}
+                  >
                     Dados x2
                   </span>
                 )}
-                {lastRoll.isFumble && (
-                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-ink text-white">
-                    ¡Pifia 1!
+                {isFumbleD20 && (
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 leading-none"
+                    style={{
+                      backgroundColor: 'var(--theme-ink)',
+                      color: 'var(--theme-surface)',
+                    }}
+                  >
+                    ✕ PIFIA
                   </span>
                 )}
               </div>
               <p
                 className={`font-mono text-xs truncate mt-0.5 ${
-                  isSpecial ? 'text-white/95' : 'text-ink-secondary'
+                  isAccentCard ? 'opacity-95' : 'text-ink-secondary'
                 }`}
               >
                 {lastRoll.breakdown}
@@ -93,9 +163,12 @@ export const ToastRoll: React.FC = () => {
             type="button"
             onClick={clearLastRoll}
             aria-label="Cerrar aviso de tirada"
-            className={`min-w-[40px] min-h-[40px] flex items-center justify-center border shrink-0 ${
-              isSpecial ? 'border-white text-white' : 'border-ink text-ink'
-            }`}
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center border shrink-0"
+            style={
+              isAccentCard
+                ? { borderColor: 'var(--theme-accent-fg)', color: 'var(--theme-accent-fg)' }
+                : { borderColor: 'var(--theme-ink)', color: 'var(--theme-ink)' }
+            }
           >
             <X className="w-4 h-4" />
           </button>

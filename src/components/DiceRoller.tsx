@@ -222,46 +222,82 @@ export const DiceRoller: React.FC<DiceRollerProps> = ({ character }) => {
                 Aún no hay tiradas en esta sesión. Pulsa cualquier dado o atributo en la ficha.
               </p>
             ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-64 overflow-y-auto px-2 py-2">
                 {rollHistory.map((item, idx) => {
                   const isD20 = isD20CheckEntry(item);
                   const isLatest = idx === 0;
-                  const isLatestCrit = isLatest && isD20 && item.isCrit;
-                  const isLatestFumble = isLatest && isD20 && item.isFumble;
-                  const highlight = item.isCrit || item.isFumble || Boolean(item.isCriticalDamage);
+                  const isCritD20 = isD20 && item.isCrit;
+                  const isFumbleD20 = isD20 && item.isFumble;
+                  const isCritDmg = Boolean(item.isCriticalDamage);
                   const canRerollWithInspiration =
                     isLatest && Boolean(character?.heroicInspiration) && isD20;
-                  const feedbackAnimClass = isLatestCrit
-                    ? 'animate-dnd-crit'
-                    : isLatestFumble
-                      ? 'animate-dnd-fumble'
-                      : '';
+                  const feedbackAnimClass = isLatest
+                    ? isCritD20
+                      ? 'animate-dnd-crit'
+                      : isFumbleD20
+                        ? 'animate-dnd-fumble'
+                        : ''
+                    : '';
+
+                  const cardBorderClass = isCritD20 || isCritDmg
+                    ? 'border-[3px] border-solid'
+                    : isFumbleD20
+                      ? 'border-[3px] border-dashed'
+                      : 'border-2 border-ink bg-paper-pure';
+
+                  const cardStyle: React.CSSProperties | undefined = isCritD20 || isCritDmg
+                    ? {
+                        borderColor: 'var(--theme-accent)',
+                        backgroundColor: 'color-mix(in srgb, var(--theme-accent) 14%, var(--theme-surface))',
+                      }
+                    : isFumbleD20
+                      ? {
+                          borderColor: 'var(--theme-ink)',
+                          backgroundColor: 'var(--theme-subtle)',
+                        }
+                      : undefined;
+
                   return (
                     <div
                       key={item.id}
-                      className={`p-2.5 border-2 space-y-2 ${feedbackAnimClass} ${
-                        highlight
-                          ? 'border-crimson bg-crimson-soft'
-                          : 'border-ink bg-paper-pure'
-                      }`}
+                      style={cardStyle}
+                      className={`p-2.5 space-y-2 ${cardBorderClass} ${feedbackAnimClass}`}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-bold text-xs">{item.label}</span>
-                            {item.isCrit && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-crimson text-white">
-                                CRÍTICO
+                            {isCritD20 && (
+                              <span
+                                className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 leading-none"
+                                style={{
+                                  backgroundColor: 'var(--theme-accent)',
+                                  color: 'var(--theme-accent-fg)',
+                                }}
+                              >
+                                ★ CRÍTICO
                               </span>
                             )}
-                            {item.isCriticalDamage && (
-                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                            {isCritDmg && (
+                              <span
+                                className="text-[10px] font-bold uppercase px-1.5 py-0.5 leading-none"
+                                style={{
+                                  backgroundColor: 'var(--theme-accent)',
+                                  color: 'var(--theme-accent-fg)',
+                                }}
+                              >
                                 Daño Crítico
                               </span>
                             )}
-                            {item.isFumble && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-crimson text-white">
-                                PIFIA
+                            {isFumbleD20 && (
+                              <span
+                                className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 leading-none"
+                                style={{
+                                  backgroundColor: 'var(--theme-ink)',
+                                  color: 'var(--theme-surface)',
+                                }}
+                              >
+                                ✕ PIFIA
                               </span>
                             )}
                           </div>
@@ -270,11 +306,26 @@ export const DiceRoller: React.FC<DiceRollerProps> = ({ character }) => {
                           </p>
                         </div>
                         <span
-                          className={`font-mono font-bold text-xl px-2.5 py-1 border-2 shrink-0 num ${
-                            highlight
-                              ? 'bg-crimson text-white border-ink'
-                              : 'bg-paper border-ink text-ink'
-                          }`}
+                          className="font-mono font-bold text-xl px-2.5 py-1 border-2 shrink-0 num"
+                          style={
+                            isCritD20 || isCritDmg
+                              ? {
+                                  backgroundColor: 'var(--theme-accent)',
+                                  color: 'var(--theme-accent-fg)',
+                                  borderColor: 'var(--theme-border)',
+                                }
+                              : isFumbleD20
+                                ? {
+                                    backgroundColor: 'var(--theme-ink)',
+                                    color: 'var(--theme-surface)',
+                                    borderColor: 'var(--theme-ink)',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--theme-bg)',
+                                    color: 'var(--theme-ink)',
+                                    borderColor: 'var(--theme-border)',
+                                  }
+                          }
                         >
                           {item.total}
                         </span>
