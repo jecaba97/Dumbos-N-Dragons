@@ -18,6 +18,7 @@ import { ForgePage } from './pages/ForgePage';
 import { HomePage } from './pages/HomePage';
 import { AppStoreProvider, useAppStore } from './store/useAppStore';
 import type { Character, CompendiumPack } from './types/dnd';
+import { useWakeLockManager } from './utils/wakeLock';
 
 type AppView =
   | { name: 'home' }
@@ -27,6 +28,7 @@ type AppView =
   | { name: 'sheet'; characterId: string; mode: 'play' | 'edit' };
 
 const AppRouter: React.FC = () => {
+  useWakeLockManager();
   const {
     characters,
     compendiumPacks,

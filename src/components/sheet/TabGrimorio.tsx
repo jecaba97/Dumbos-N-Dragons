@@ -13,6 +13,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { ABILITY_KEYS, ABILITY_LABELS } from '../../data/constants';
 import { buildCriticalDamageFormula } from '../../engine/dice';
@@ -58,6 +59,16 @@ type UnifiedSpellItem = {
   isCharacterSpell: boolean;
 };
 
+type SpellFilterKey = 'prepared' | 'bonus' | 'reaction' | 'concentration' | 'ritual';
+
+const SPELL_FILTER_CHIPS: Array<{ key: SpellFilterKey; label: string }> = [
+  { key: 'prepared', label: 'Preparados' },
+  { key: 'bonus', label: 'Acción Adicional' },
+  { key: 'reaction', label: 'Reacción' },
+  { key: 'concentration', label: 'Concentración' },
+  { key: 'ritual', label: 'Ritual' },
+];
+
 export const TabGrimorio: React.FC<TabGrimorioProps> = ({
   character,
   stats,
@@ -67,7 +78,8 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
   const { performD20Roll, performFormulaRoll, soundMuted, toggleSoundMuted } = useAppStore();
   const isPlay = mode === 'play';
 
-  const [onlyPrepared, setOnlyPrepared] = useState(false);
+  const [spellSearch, setSpellSearch] = useState('');
+  const [activeFilters, setActiveFilters] = useState<SpellFilterKey[]>([]);
   const [expandedSpellId, setExpandedSpellId] = useState<string | null>(null);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [showCustomForm, setShowCustomForm] = useState(false);
@@ -262,14 +274,63 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
     return list.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   }, [character.spells, stats.grantedSpells]);
 
-  const visibleSpells = unifiedSpells.filter((s) =>
-    !onlyPrepared
-      ? true
-      : s.level === 0 ||
-        s.prepared ||
-        s.badgeType === 'always-prepared' ||
-        s.badgeType === 'innate'
-  );
+  const toggleSpellFilter = (key: SpellFilterKey) => {
+    setActiveFilters((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
+
+  const hasActiveSpellFilters =
+    spellSearch.trim().length > 0 || activeFilters.length > 0;
+
+  const clearSpellFilters = () => {
+    setSpellSearch('');
+    setActiveFilters([]);
+  };
+
+  const visibleSpells = useMemo(() => {
+    const query = normalizeSearchText(spellSearch);
+    const filterSet = new Set(activeFilters);
+
+    return unifiedSpells.filter((s) => {
+      if (filterSet.has('prepared')) {
+        const isPrep =
+          s.level === 0 ||
+          s.prepared ||
+          s.badgeType === 'always-prepared' ||
+          s.badgeType === 'innate';
+        if (!isPrep) return false;
+      }
+
+      if (filterSet.has('bonus')) {
+        const castNorm = normalizeSearchText(s.castingTime);
+        if (
+          !castNorm.includes('accion adicional') &&
+          !castNorm.includes('adicional') &&
+          !castNorm.includes('bonus')
+        ) {
+          return false;
+        }
+      }
+
+      if (filterSet.has('reaction')) {
+        const castNorm = normalizeSearchText(s.castingTime);
+        if (!castNorm.includes('reaccion') && !castNorm.includes('reaction')) {
+          return false;
+        }
+      }
+
+      if (filterSet.has('concentration') && !s.concentration) return false;
+      if (filterSet.has('ritual') && !s.ritual) return false;
+
+      if (query) {
+        const haystack = normalizeSearchText(`${s.name} ${s.school} ${s.description}`);
+        if (!haystack.includes(query)) return false;
+      }
+
+      return true;
+    });
+  }, [unifiedSpells, spellSearch, activeFilters]);
 
   const groupedSpells = new Map<number, UnifiedSpellItem[]>();
   visibleSpells.forEach((s) => {
@@ -564,33 +625,101 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
           <h2 className="sheet-title text-base uppercase tracking-wider flex items-center gap-1.5">
             <BookOpen className="w-4 h-4 text-crimson" /> Conjuros ({unifiedSpells.length})
           </h2>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleSoundMuted}
-              title={soundMuted ? 'Activar sonidos' : 'Silenciar sonidos'}
-              aria-label={soundMuted ? 'Activar sonido' : 'Silenciar sonido'}
-              className={`min-w-[34px] min-h-[34px] border border-ink flex items-center justify-center ${
-                soundMuted ? 'bg-paper text-ink-muted' : 'bg-paper-pure text-ink hover:bg-paper-muted'
-              }`}
-            >
-              {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setOnlyPrepared((v) => !v)}
-              className={`text-xs font-bold px-2.5 min-h-[34px] border border-ink ${
-                onlyPrepared ? 'bg-ink text-white' : 'bg-paper-pure'
-              }`}
-            >
-              {onlyPrepared ? 'Solo preparados' : 'Ver todos'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={toggleSoundMuted}
+            title={soundMuted ? 'Activar sonidos' : 'Silenciar sonidos'}
+            aria-label={soundMuted ? 'Activar sonido' : 'Silenciar sonido'}
+            className={`min-w-[34px] min-h-[34px] border border-ink flex items-center justify-center ${
+              soundMuted ? 'bg-paper text-ink-muted' : 'bg-paper-pure text-ink hover:bg-paper-muted'
+            }`}
+          >
+            {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
         </div>
+
+        {/* Barra compacta de búsqueda y filtros rápidos */}
+        {unifiedSpells.length > 0 && (
+          <div className="sheet-box-thin p-2.5 bg-paper-pure space-y-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={spellSearch}
+                onChange={(e) => setSpellSearch(e.target.value)}
+                placeholder="Buscar por nombre, escuela o descripción..."
+                aria-label="Buscar conjuros"
+                className="paper-input w-full pl-8 pr-8 text-xs sm:text-sm min-h-[38px]"
+              />
+              {spellSearch && (
+                <button
+                  type="button"
+                  onClick={() => setSpellSearch('')}
+                  aria-label="Borrar búsqueda"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtros rápidos de conjuros">
+              {SPELL_FILTER_CHIPS.map((chip) => {
+                const active = activeFilters.includes(chip.key);
+                return (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => toggleSpellFilter(chip.key)}
+                    aria-pressed={active}
+                    className={`min-h-[34px] px-2.5 text-[11px] font-bold border transition-colors ${
+                      active
+                        ? 'bg-crimson text-white border-ink'
+                        : 'bg-paper text-ink border-ink-rule hover:border-ink hover:bg-paper-muted'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {hasActiveSpellFilters && (
+              <div className="flex items-center justify-between pt-1.5 border-t border-ink-rule text-xs">
+                <span className="text-ink-muted font-mono">
+                  {visibleSpells.length} {visibleSpells.length === 1 ? 'conjuro' : 'conjuros'}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearSpellFilters}
+                  className="text-xs font-bold text-crimson hover:underline flex items-center gap-1"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Limpiar</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {visibleSpells.length === 0 ? (
           <div className="sheet-box-thin p-5 text-center text-xs text-ink-secondary">
-            No hay conjuros registrados. Pulsa <strong>Explorar / Añadir Conjuros</strong> para buscar en el catálogo.
+            {hasActiveSpellFilters ? (
+              <>
+                No hay conjuros que coincidan con los filtros activos.{' '}
+                <button
+                  type="button"
+                  onClick={clearSpellFilters}
+                  className="font-bold text-crimson underline ml-1"
+                >
+                  Limpiar filtros
+                </button>
+              </>
+            ) : (
+              <>
+                No hay conjuros registrados. Pulsa <strong>Explorar / Añadir Conjuros</strong> para buscar en el catálogo.
+              </>
+            )}
           </div>
         ) : (
           Array.from(groupedSpells.entries()).map(([lvl, list]) => (

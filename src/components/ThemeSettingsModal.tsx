@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Moon, Sun } from 'lucide-react';
+import { Check, Moon, Sun, Smartphone } from 'lucide-react';
 import {
   DARK_THEMES,
   LIGHT_THEMES,
@@ -9,6 +9,7 @@ import {
   type ThemeMode,
   type ThemeSettings,
 } from '../utils/themeSettings';
+import { useWakeLock } from '../utils/wakeLock';
 import { Modal } from './ui/Modal';
 
 interface ThemeSettingsModalProps {
@@ -108,6 +109,9 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
   onSelectLightTheme,
   onSelectDarkTheme,
 }) => {
+  const { supported: wakeLockSupported, enabled: wakeLockEnabled, toggle: toggleWakeLock } =
+    useWakeLock();
+
   return (
     <Modal
       open={open}
@@ -190,6 +194,49 @@ export const ThemeSettingsModal: React.FC<ThemeSettingsModalProps> = ({
                 onSelect={() => onSelectDarkTheme(theme.id as DarkThemeId)}
               />
             ))}
+          </div>
+        </section>
+
+        {/* Comodidad en mesa: Screen Wake Lock */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between border-b border-ink-rule pb-1">
+            <h3 className="sheet-label flex items-center gap-1.5">
+              <Smartphone className="w-3.5 h-3.5" />
+              <span>Comodidad en mesa</span>
+            </h3>
+          </div>
+          <div className="flex items-center justify-between gap-3 p-3 border-2 border-ink bg-paper-pure">
+            <div className="min-w-0">
+              <span className="block text-sm font-bold text-ink">
+                Mantener pantalla encendida
+              </span>
+              <span className="block text-xs text-ink-muted mt-0.5">
+                {wakeLockSupported
+                  ? 'Evita que el móvil se apague mientras juegas'
+                  : 'No compatible en este navegador'}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={wakeLockSupported ? wakeLockEnabled : false}
+              aria-label="Mantener pantalla encendida"
+              disabled={!wakeLockSupported}
+              onClick={toggleWakeLock}
+              className={`relative shrink-0 w-12 h-7 border-2 border-ink transition-colors ${
+                !wakeLockSupported
+                  ? 'bg-paper-muted opacity-50 cursor-not-allowed'
+                  : wakeLockEnabled
+                    ? 'bg-crimson'
+                    : 'bg-paper-muted'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 bg-paper-pure border border-ink transition-transform ${
+                  wakeLockSupported && wakeLockEnabled ? 'translate-x-[22px]' : 'translate-x-[2px]'
+                }`}
+              />
+            </button>
           </div>
         </section>
 

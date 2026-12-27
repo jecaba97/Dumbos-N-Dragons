@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Backpack, Coins, Plus, Scale, Trash2 } from 'lucide-react';
-import { generateId } from '../../engine/rules';
+import React, { useMemo, useState } from 'react';
+import { Backpack, Coins, Plus, Scale, Search, Trash2, X } from 'lucide-react';
+import { generateId, normalizeSearchText } from '../../engine/rules';
 import type { Character, CurrencyPurse, DerivedCharacterStats, InventoryItem } from '../../types/dnd';
 
 interface TabEquipoProps {
@@ -18,6 +18,15 @@ const COIN_META: Array<{ key: keyof CurrencyPurse; label: string; full: string }
   { key: 'ppt', label: 'PPT', full: 'Platino' },
 ];
 
+type InventoryFilterKey = 'equipped' | 'notes' | 'weighted' | 'multiple';
+
+const INVENTORY_FILTER_CHIPS: Array<{ key: InventoryFilterKey; label: string }> = [
+  { key: 'equipped', label: 'Equipado' },
+  { key: 'notes', label: 'Con notas' },
+  { key: 'weighted', label: 'Con peso' },
+  { key: 'multiple', label: 'Múltiples' },
+];
+
 export const TabEquipo: React.FC<TabEquipoProps> = ({
   character,
   stats,
@@ -30,6 +39,40 @@ export const TabEquipo: React.FC<TabEquipoProps> = ({
   const [newQty, setNewQty] = useState('1');
   const [newWeight, setNewWeight] = useState('1');
   const [newNotes, setNewNotes] = useState('');
+  const [invSearch, setInvSearch] = useState('');
+  const [invFilters, setInvFilters] = useState<InventoryFilterKey[]>([]);
+
+  const toggleInvFilter = (key: InventoryFilterKey) => {
+    setInvFilters((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  };
+
+  const hasActiveInvFilters = invSearch.trim().length > 0 || invFilters.length > 0;
+
+  const clearInvFilters = () => {
+    setInvSearch('');
+    setInvFilters([]);
+  };
+
+  const visibleInventory = useMemo(() => {
+    const query = normalizeSearchText(invSearch);
+    const filterSet = new Set(invFilters);
+
+    return character.inventory.filter((item) => {
+      if (filterSet.has('equipped') && !item.equipped) return false;
+      if (filterSet.has('notes') && !item.notes?.trim()) return false;
+      if (filterSet.has('weighted') && !(item.weight > 0)) return false;
+      if (filterSet.has('multiple') && !(item.quantity > 1)) return false;
+
+      if (query) {
+        const haystack = normalizeSearchText(`${item.name} ${item.notes ?? ''}`);
+        if (!haystack.includes(query)) return false;
+      }
+
+      return true;
+    });
+  }, [character.inventory, invSearch, invFilters]);
 
   const updateCoin = (key: keyof CurrencyPurse, nextVal: number) => {
     onChange({
@@ -206,13 +249,90 @@ export const TabEquipo: React.FC<TabEquipoProps> = ({
           <span className="text-[11px] text-ink-secondary">Cant. y peso</span>
         </div>
 
-        {character.inventory.length === 0 ? (
+        {/* Barra compacta de búsqueda y filtros rápidos */}
+        {character.inventory.length > 0 && (
+          <div className="sheet-box-thin p-2.5 bg-paper-pure space-y-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={invSearch}
+                onChange={(e) => setInvSearch(e.target.value)}
+                placeholder="Buscar por nombre o notas..."
+                aria-label="Buscar objetos del inventario"
+                className="paper-input w-full pl-8 pr-8 text-xs sm:text-sm min-h-[38px]"
+              />
+              {invSearch && (
+                <button
+                  type="button"
+                  onClick={() => setInvSearch('')}
+                  aria-label="Borrar búsqueda"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtros rápidos de inventario">
+              {INVENTORY_FILTER_CHIPS.map((chip) => {
+                const active = invFilters.includes(chip.key);
+                return (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => toggleInvFilter(chip.key)}
+                    aria-pressed={active}
+                    className={`min-h-[34px] px-2.5 text-[11px] font-bold border transition-colors ${
+                      active
+                        ? 'bg-crimson text-white border-ink'
+                        : 'bg-paper text-ink border-ink-rule hover:border-ink hover:bg-paper-muted'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {hasActiveInvFilters && (
+              <div className="flex items-center justify-between pt-1.5 border-t border-ink-rule text-xs">
+                <span className="text-ink-muted font-mono">
+                  {visibleInventory.length} {visibleInventory.length === 1 ? 'objeto' : 'objetos'}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearInvFilters}
+                  className="text-xs font-bold text-crimson hover:underline flex items-center gap-1"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Limpiar</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {visibleInventory.length === 0 ? (
           <div className="sheet-box-thin p-5 text-center text-xs text-ink-secondary">
-            Tu mochila está vacía. Usa el formulario superior para añadir objetos.
+            {hasActiveInvFilters ? (
+              <>
+                No hay objetos que coincidan con los filtros activos.{' '}
+                <button
+                  type="button"
+                  onClick={clearInvFilters}
+                  className="font-bold text-crimson underline ml-1"
+                >
+                  Limpiar filtros
+                </button>
+              </>
+            ) : (
+              'Tu mochila está vacía. Usa el formulario superior para añadir objetos.'
+            )}
           </div>
         ) : (
           <div className="sheet-box divide-y divide-ink-rule">
-            {character.inventory.map((item) => (
+            {visibleInventory.map((item) => (
               <div key={item.id} className="p-3 flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="font-bold text-sm truncate">{item.name}</p>
