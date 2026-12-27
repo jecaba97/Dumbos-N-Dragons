@@ -12,6 +12,8 @@ import {
   Sparkles,
   Swords,
   User,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { DiceRoller } from '../components/DiceRoller';
 import { LevelUpWizard } from '../components/LevelUpWizard';
@@ -61,6 +63,8 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
     allFeats,
     allSpells,
     updateCharacter,
+    soundMuted,
+    toggleSoundMuted,
   } = useAppStore();
   const [mode, setMode] = useState<'play' | 'edit'>(initialMode);
   const [activeTab, setActiveTab] = useState<SheetTab>('ficha');
@@ -174,6 +178,27 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
                 <span>Edición</span>
               </button>
             </div>
+
+            {mode === 'play' && (
+              <button
+                type="button"
+                onClick={toggleSoundMuted}
+                aria-pressed={!soundMuted}
+                className={`min-h-[40px] min-w-[40px] px-2.5 border-2 border-ink flex items-center justify-center gap-1 text-xs font-bold shrink-0 ${
+                  soundMuted
+                    ? 'bg-paper text-ink-muted hover:bg-paper-muted'
+                    : 'bg-paper-pure text-ink hover:bg-paper-muted'
+                }`}
+                title={soundMuted ? 'Activar sonidos de dados y daño' : 'Silenciar sonidos'}
+                aria-label={soundMuted ? 'Activar sonido' : 'Silenciar sonido'}
+              >
+                {soundMuted ? (
+                  <VolumeX className="w-4 h-4" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-crimson" />
+                )}
+              </button>
+            )}
 
             <button
               type="button"

@@ -4,13 +4,18 @@ import {
   ChevronDown,
   ChevronUp,
   Dices,
+  Flame,
   Focus,
+  Heart,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ABILITY_KEYS, ABILITY_LABELS } from '../../data/constants';
+import { buildCriticalDamageFormula } from '../../engine/dice';
 import { formatSigned, generateId, normalizeSearchText } from '../../engine/rules';
 import { useAppStore } from '../../store/useAppStore';
 import type {
@@ -20,6 +25,8 @@ import type {
   DerivedCharacterStats,
   SpellDefinition,
 } from '../../types/dnd';
+import { playDamageSound } from '../../utils/soundEffects';
+import { getSpellRollConfig } from '../../utils/spellRolls';
 import { SpellBrowserModal } from '../SpellBrowserModal';
 
 interface TabGrimorioProps {
@@ -57,13 +64,15 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
   mode,
   onChange,
 }) => {
-  const { performD20Roll } = useAppStore();
+  const { performD20Roll, performFormulaRoll, soundMuted, toggleSoundMuted } = useAppStore();
   const isPlay = mode === 'play';
 
   const [onlyPrepared, setOnlyPrepared] = useState(false);
   const [expandedSpellId, setExpandedSpellId] = useState<string | null>(null);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [showCustomForm, setShowCustomForm] = useState(false);
+  const [castLevels, setCastLevels] = useState<Record<string, number>>({});
+  const [critSpells, setCritSpells] = useState<Record<string, boolean>>({});
   const [customSpell, setCustomSpell] = useState<Omit<CharacterSpell, 'id'>>({
     name: '',
     level: 1,
@@ -555,15 +564,28 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
           <h2 className="sheet-title text-base uppercase tracking-wider flex items-center gap-1.5">
             <BookOpen className="w-4 h-4 text-crimson" /> Conjuros ({unifiedSpells.length})
           </h2>
-          <button
-            type="button"
-            onClick={() => setOnlyPrepared((v) => !v)}
-            className={`text-xs font-bold px-2.5 min-h-[34px] border border-ink ${
-              onlyPrepared ? 'bg-ink text-white' : 'bg-paper-pure'
-            }`}
-          >
-            {onlyPrepared ? 'Solo preparados' : 'Ver todos'}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleSoundMuted}
+              title={soundMuted ? 'Activar sonidos' : 'Silenciar sonidos'}
+              aria-label={soundMuted ? 'Activar sonido' : 'Silenciar sonido'}
+              className={`min-w-[34px] min-h-[34px] border border-ink flex items-center justify-center ${
+                soundMuted ? 'bg-paper text-ink-muted' : 'bg-paper-pure text-ink hover:bg-paper-muted'
+              }`}
+            >
+              {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyPrepared((v) => !v)}
+              className={`text-xs font-bold px-2.5 min-h-[34px] border border-ink ${
+                onlyPrepared ? 'bg-ink text-white' : 'bg-paper-pure'
+              }`}
+            >
+              {onlyPrepared ? 'Solo preparados' : 'Ver todos'}
+            </button>
+          </div>
         </div>
 
         {visibleSpells.length === 0 ? (
@@ -579,6 +601,67 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
               <div className="sheet-box divide-y divide-ink-rule">
                 {list.map((sp) => {
                   const open = expandedSpellId === sp.key;
+                  const isKnownOrPrepared =
+                    sp.level === 0 ||
+                    sp.prepared ||
+                    sp.badgeType === 'always-prepared' ||
+                    sp.badgeType === 'innate';
+                  const selectedCastLevel =
+                    sp.level === 0 ? 0 : Math.max(sp.level, castLevels[sp.key] ?? sp.level);
+                  const rollConfig = getSpellRollConfig(
+                    sp,
+                    character.level,
+                    stats,
+                    selectedCastLevel
+                  );
+                  const isCritArmed = Boolean(critSpells[sp.key]);
+                  const showRollActions =
+                    isPlay &&
+                    isKnownOrPrepared &&
+                    (rollConfig.hasAttackRoll || Boolean(rollConfig.rollFormula));
+
+                  const handleAttackRoll = () => {
+                    if (stats.spellAttackBonus === null) return;
+                    const entry = performD20Roll(`Ataque: ${sp.name}`, stats.spellAttackBonus);
+                    if (entry.isCrit) {
+                      setCritSpells((prev) => ({ ...prev, [sp.key]: true }));
+                    }
+                  };
+
+                  const handleDamageOrHealRoll = () => {
+                    if (!rollConfig.rollFormula) return;
+                    const useCrit = isCritArmed && !rollConfig.isHealing;
+                    const formulaToRoll = useCrit
+                      ? buildCriticalDamageFormula(rollConfig.rollFormula)
+                      : rollConfig.rollFormula;
+                    const upcastSuffix =
+                      selectedCastLevel > sp.level ? ` (Nv. ${selectedCastLevel})` : '';
+                    const typeSuffix = rollConfig.damageTypeLabel
+                      ? ` · ${rollConfig.damageTypeLabel}`
+                      : '';
+                    const rollLabel = rollConfig.isHealing
+                      ? `Curación: ${sp.name}${upcastSuffix}`
+                      : useCrit
+                      ? `Daño Crítico: ${sp.name}${upcastSuffix}${typeSuffix}`
+                      : `Daño: ${sp.name}${upcastSuffix}${typeSuffix}`;
+
+                    performFormulaRoll(
+                      formulaToRoll,
+                      rollLabel,
+                      'normal',
+                      useCrit,
+                      rollConfig.isHealing ? undefined : { sound: 'none' }
+                    );
+
+                    if (!rollConfig.isHealing) {
+                      playDamageSound(rollConfig.damageType, soundMuted);
+                    }
+
+                    if (useCrit) {
+                      setCritSpells((prev) => ({ ...prev, [sp.key]: false }));
+                    }
+                  };
+
                   return (
                     <div key={sp.key} className="p-3">
                       <div className="flex items-center justify-between gap-2">
@@ -680,6 +763,101 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
                           </button>
                         </div>
                       </div>
+
+                      {showRollActions && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          {rollConfig.hasAttackRoll && (
+                            <button
+                              type="button"
+                              disabled={stats.spellcastingAbility === null}
+                              onClick={handleAttackRoll}
+                              title={
+                                stats.spellcastingAbility === null
+                                  ? 'Configura la característica de lanzamiento en Modo Edición'
+                                  : `Tirar ataque de conjuro (${formatSigned(stats.spellAttackBonus ?? 0)})`
+                              }
+                              className={`min-h-[36px] px-2.5 border-2 border-ink text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                                stats.spellcastingAbility === null
+                                  ? 'bg-paper text-ink-muted cursor-not-allowed border-ink-rule'
+                                  : 'bg-paper-pure text-ink hover:bg-paper-muted active:border-crimson'
+                              }`}
+                            >
+                              <Dices className="w-3.5 h-3.5 text-crimson shrink-0" />
+                              <span className="num">
+                                Ataque (
+                                {stats.spellAttackBonus !== null
+                                  ? formatSigned(stats.spellAttackBonus)
+                                  : '—'}
+                                )
+                              </span>
+                            </button>
+                          )}
+
+                          {rollConfig.canUpcast && (
+                            <select
+                              aria-label={`Nivel de lanzamiento de ${sp.name}`}
+                              value={selectedCastLevel}
+                              onChange={(e) =>
+                                setCastLevels((prev) => ({
+                                  ...prev,
+                                  [sp.key]: Number(e.target.value),
+                                }))
+                              }
+                              className="min-h-[36px] px-1.5 border-2 border-ink bg-paper text-ink font-mono font-bold text-xs"
+                            >
+                              {Array.from(
+                                { length: Math.max(1, 10 - sp.level) },
+                                (_, idx) => sp.level + idx
+                              ).map((lvlOption) => (
+                                <option key={lvlOption} value={lvlOption}>
+                                  Nv. {lvlOption}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          {rollConfig.rollFormula && (
+                            <button
+                              type="button"
+                              onClick={handleDamageOrHealRoll}
+                              className={`min-h-[36px] px-2.5 border-2 border-ink text-xs font-bold flex items-center gap-1.5 transition-colors active:translate-y-[1px] ${
+                                rollConfig.isHealing
+                                  ? 'bg-paper-pure text-ink hover:bg-paper-muted'
+                                  : isCritArmed
+                                  ? 'bg-crimson text-white hover:bg-crimson-dark'
+                                  : 'bg-ink text-white hover:bg-crimson'
+                              }`}
+                            >
+                              {rollConfig.isHealing ? (
+                                <Heart className="w-3.5 h-3.5 text-crimson shrink-0" />
+                              ) : (
+                                <Flame className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>
+                                {rollConfig.isHealing
+                                  ? 'Curar'
+                                  : isCritArmed
+                                  ? 'Crítico ×2'
+                                  : 'Daño'}
+                              </span>
+                              <span className="font-mono num">
+                                {isCritArmed && !rollConfig.isHealing
+                                  ? buildCriticalDamageFormula(rollConfig.rollFormula)
+                                  : rollConfig.rollFormula}
+                                {rollConfig.damageTypeLabel
+                                  ? ` ${rollConfig.damageTypeLabel}`
+                                  : ''}
+                              </span>
+                            </button>
+                          )}
+
+                          {rollConfig.hasAttackRoll && stats.spellcastingAbility === null && (
+                            <span className="text-[11px] text-crimson font-medium">
+                              Elige el atributo mágico en Modo Edición.
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {open && (
                         <div className="mt-2.5 pt-2.5 border-t border-ink-rule text-xs space-y-1.5 bg-paper p-2.5">

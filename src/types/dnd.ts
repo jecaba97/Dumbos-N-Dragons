@@ -85,6 +85,7 @@ export interface DiceRollFollowUpDamage {
   label: string;
   formula: string;
   damageType?: string;
+  isRangedWeapon?: boolean;
   isCrit: boolean;
 }
 

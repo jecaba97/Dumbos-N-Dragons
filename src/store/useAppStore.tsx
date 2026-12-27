@@ -13,6 +13,7 @@ import {
 } from '../engine/compendiumDb';
 import { rollD20Check, rollFormula } from '../engine/dice';
 import { createBlankCharacter, generateId } from '../engine/rules';
+import { playDiceRollSound } from '../utils/soundEffects';
 import {
   MAX_CHARACTERS,
   SCHEMA_VERSION,
@@ -33,6 +34,15 @@ import {
 } from '../types/dnd';
 
 const STORAGE_KEY = 'dumbos_n_dragons_data_v1';
+const SOUND_MUTED_STORAGE_KEY = 'dumbos_n_dragons_sound_muted_v1';
+
+function loadInitialSoundMuted(): boolean {
+  try {
+    return localStorage.getItem(SOUND_MUTED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 const EMPTY_HOMEBREW: HomebrewCatalog = {
   classes: [],
@@ -150,8 +160,12 @@ interface AppStoreValue {
     formula: string,
     label?: string,
     overrideMode?: RollMode,
-    isCriticalDamage?: boolean
+    isCriticalDamage?: boolean,
+    options?: { sound?: 'dice' | 'none' }
   ) => DiceRollEntry;
+  soundMuted: boolean;
+  setSoundMuted: (muted: boolean) => void;
+  toggleSoundMuted: () => void;
   rollerOpen: boolean;
   setRollerOpen: (open: boolean) => void;
 }
@@ -196,6 +210,19 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [rollHistory, setRollHistory] = useState<DiceRollEntry[]>([]);
   const [lastRoll, setLastRoll] = useState<DiceRollEntry | null>(null);
   const [rollerOpen, setRollerOpen] = useState(false);
+  const [soundMuted, setSoundMuted] = useState<boolean>(loadInitialSoundMuted);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SOUND_MUTED_STORAGE_KEY, String(soundMuted));
+    } catch {
+      // Silencioso si localStorage está lleno o restringido
+    }
+  }, [soundMuted]);
+
+  const toggleSoundMuted = useCallback(() => {
+    setSoundMuted((prev) => !prev);
+  }, []);
 
   // Carga no bloqueante de compendios desde IndexedDB
   useEffect(() => {
@@ -709,11 +736,12 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       followUpDamage?: Omit<DiceRollFollowUpDamage, 'isCrit'>
     ) => {
       const entry = rollD20Check(label, modifier, overrideMode ?? rollMode, followUpDamage);
+      playDiceRollSound(soundMuted);
       setRollHistory((prev) => [entry, ...prev].slice(0, 50));
       setLastRoll(entry);
       return entry;
     },
-    [rollMode]
+    [rollMode, soundMuted]
   );
 
   const performFormulaRoll = useCallback(
@@ -721,14 +749,18 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       formula: string,
       label?: string,
       overrideMode?: RollMode,
-      isCriticalDamage = false
+      isCriticalDamage = false,
+      options?: { sound?: 'dice' | 'none' }
     ) => {
       const entry = rollFormula(formula, label ?? formula, overrideMode ?? rollMode, isCriticalDamage);
+      if (options?.sound !== 'none') {
+        playDiceRollSound(soundMuted);
+      }
       setRollHistory((prev) => [entry, ...prev].slice(0, 50));
       setLastRoll(entry);
       return entry;
     },
-    [rollMode]
+    [rollMode, soundMuted]
   );
 
   const clearLastRoll = useCallback(() => setLastRoll(null), []);
@@ -781,6 +813,9 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     clearRollHistory,
     performD20Roll,
     performFormulaRoll,
+    soundMuted,
+    setSoundMuted,
+    toggleSoundMuted,
     rollerOpen,
     setRollerOpen,
   };

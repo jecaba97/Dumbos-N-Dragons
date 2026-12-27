@@ -1,9 +1,10 @@
 import React, { useEffect } from 'react';
 import { Dices, Flame, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { playDamageSound } from '../../utils/soundEffects';
 
 export const ToastRoll: React.FC = () => {
-  const { lastRoll, clearLastRoll, setRollerOpen, performFormulaRoll } = useAppStore();
+  const { lastRoll, clearLastRoll, setRollerOpen, performFormulaRoll, soundMuted } = useAppStore();
 
   useEffect(() => {
     if (!lastRoll) return;
@@ -25,7 +26,10 @@ export const ToastRoll: React.FC = () => {
     const title = followUp.isCrit
       ? `Daño Crítico: ${followUp.label}${typeSuffix}`
       : `Daño: ${followUp.label}${typeSuffix}`;
-    performFormulaRoll(followUp.formula, title, 'normal', followUp.isCrit);
+    performFormulaRoll(followUp.formula, title, 'normal', followUp.isCrit, { sound: 'none' });
+    playDamageSound(followUp.damageType, soundMuted, {
+      isRangedWeapon: followUp.isRangedWeapon,
+    });
   };
 
   return (

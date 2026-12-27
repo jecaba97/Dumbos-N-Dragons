@@ -18,8 +18,9 @@ import {
 import { DAMAGE_TYPES, WEAPON_MASTERIES } from '../../data/constants';
 import { SRD_ARMORS } from '../../data/equipment';
 import { buildCriticalDamageFormula } from '../../engine/dice';
-import { formatSigned, generateId, getWeaponCombatStats } from '../../engine/rules';
+import { formatSigned, generateId, getWeaponCombatStats, normalizeSearchText } from '../../engine/rules';
 import { useAppStore } from '../../store/useAppStore';
+import { isRangedWeaponCategory, playDamageSound } from '../../utils/soundEffects';
 import type {
   Character,
   CharacterWeapon,
@@ -75,7 +76,7 @@ export const TabCombate: React.FC<TabCombateProps> = ({
   onChange,
   onOpenRest,
 }) => {
-  const { allWeapons, performD20Roll, performFormulaRoll } = useAppStore();
+  const { allWeapons, performD20Roll, performFormulaRoll, soundMuted } = useAppStore();
   const isPlay = mode === 'play';
 
   const [hpDeltaInput, setHpDeltaInput] = useState('5');
@@ -755,6 +756,12 @@ export const TabCombate: React.FC<TabCombateProps> = ({
               const combat = getWeaponCombatStats(wpn, stats);
               const masteryMeta = wpn.mastery ? WEAPON_MASTERIES[wpn.mastery] : null;
               const masteryOpen = expandedMasteryId === wpn.id;
+              const matchedDef = allWeapons.find(
+                (def) =>
+                  (wpn.weaponId && def.id === wpn.weaponId) ||
+                  normalizeSearchText(def.name) === normalizeSearchText(wpn.name)
+              );
+              const isRangedWeapon = isRangedWeaponCategory(matchedDef?.category);
 
               return (
                 <div key={wpn.id} className="sheet-box p-3 space-y-2">
@@ -818,6 +825,7 @@ export const TabCombate: React.FC<TabCombateProps> = ({
                                 label: wpn.name,
                                 formula: combat.damageFormula,
                                 damageType: wpn.damageType,
+                                isRangedWeapon,
                               }
                             );
                             setLastWeaponAttack({
@@ -839,13 +847,16 @@ export const TabCombate: React.FC<TabCombateProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
                             performFormulaRoll(
                               combat.damageFormula,
                               `Daño: ${wpn.name} (${wpn.damageType})`,
-                              'normal'
-                            )
-                          }
+                              'normal',
+                              false,
+                              { sound: 'none' }
+                            );
+                            playDamageSound(wpn.damageType, soundMuted, { isRangedWeapon });
+                          }}
                           className="btn-primary min-h-[46px] justify-between px-3"
                         >
                           <span className="text-xs uppercase">Daño</span>
@@ -892,8 +903,10 @@ export const TabCombate: React.FC<TabCombateProps> = ({
                                     ? `Daño Crítico: ${wpn.name} (${wpn.damageType})`
                                     : `Daño: ${wpn.name} (${wpn.damageType})`,
                                   'normal',
-                                  isCrit
+                                  isCrit,
+                                  { sound: 'none' }
                                 );
+                                playDamageSound(wpn.damageType, soundMuted, { isRangedWeapon });
                                 setLastWeaponAttack(null);
                               }}
                               className={`min-h-[38px] px-2.5 py-1 border-2 border-ink font-bold text-xs flex items-center gap-1.5 ${

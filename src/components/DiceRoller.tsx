@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Dices, Trash2 } from 'lucide-react';
+import { Dices, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import type { RollMode } from '../types/dnd';
 import { Modal } from './ui/Modal';
@@ -14,6 +14,8 @@ export const DiceRoller: React.FC = () => {
     clearRollHistory,
     performD20Roll,
     performFormulaRoll,
+    soundMuted,
+    toggleSoundMuted,
     rollerOpen,
     setRollerOpen,
   } = useAppStore();
@@ -67,6 +69,38 @@ export const DiceRoller: React.FC = () => {
         variant="sheet"
       >
         <div className="space-y-4 pb-2">
+          {/* Interruptor persistente de Sonido / Silencio */}
+          <div className="flex items-center justify-between gap-2 border-2 border-ink bg-paper p-2.5">
+            <div className="min-w-0">
+              <span className="sheet-label text-ink block">Efectos de Sonido</span>
+              <span className="text-[11px] text-ink-secondary">
+                {soundMuted ? 'Silenciado (se guarda en este dispositivo)' : 'Activos para d20 y daño por tipo'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleSoundMuted}
+              aria-pressed={!soundMuted}
+              className={`min-h-[40px] px-3 border-2 border-ink text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 shrink-0 ${
+                soundMuted
+                  ? 'bg-paper-pure text-ink-muted hover:bg-paper-muted'
+                  : 'bg-ink text-white hover:bg-ink-secondary'
+              }`}
+            >
+              {soundMuted ? (
+                <>
+                  <VolumeX className="w-4 h-4" />
+                  <span>Silencio</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-4 h-4 text-crimson" />
+                  <span>Sonido</span>
+                </>
+              )}
+            </button>
+          </div>
+
           {/* Selector Desventaja / Normal / Ventaja */}
           <div>
             <span className="sheet-label block mb-1.5">Modo de Tirada d20</span>
