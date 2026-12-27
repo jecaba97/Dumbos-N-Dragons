@@ -272,7 +272,7 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
       </main>
 
       {/* Lanzador de dados flotante accesible desde cualquier pestaña en Modo Partida */}
-      {mode === 'play' && <DiceRoller />}
+      {mode === 'play' && <DiceRoller character={character} />}
 
       {/* Navegación inferior fija de 5 pestañas */}
       <nav

@@ -1,12 +1,20 @@
 import React, { useState } from 'react';
-import { Dices, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { Dices, Sparkles, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import type { RollMode } from '../types/dnd';
+import type { Character, DiceRollEntry, RollMode } from '../types/dnd';
 import { Modal } from './ui/Modal';
 
 const QUICK_DICE = [4, 6, 8, 10, 12, 20, 100] as const;
 
-export const DiceRoller: React.FC = () => {
+interface DiceRollerProps {
+  character?: Character;
+}
+
+function isD20CheckEntry(entry: DiceRollEntry): boolean {
+  return /^(?:1?d20|2d20k[hl]1)(?:[+-]\d+)?$/i.test(entry.formula.trim());
+}
+
+export const DiceRoller: React.FC<DiceRollerProps> = ({ character }) => {
   const {
     rollMode,
     setRollMode,
@@ -14,11 +22,30 @@ export const DiceRoller: React.FC = () => {
     clearRollHistory,
     performD20Roll,
     performFormulaRoll,
+    updateCharacter,
     soundMuted,
     toggleSoundMuted,
     rollerOpen,
     setRollerOpen,
   } = useAppStore();
+
+  const handleUseHeroicInspiration = (entry: DiceRollEntry) => {
+    if (!character || !character.heroicInspiration) return;
+    updateCharacter({
+      ...character,
+      heroicInspiration: false,
+    });
+    const baseLabel = entry.label.replace(/\s*\(Inspiración Heroica\)$/i, '').trim();
+    const nextFollowUp = entry.followUpDamage
+      ? {
+          label: entry.followUpDamage.label,
+          formula: entry.followUpDamage.formula,
+          damageType: entry.followUpDamage.damageType,
+          isRangedWeapon: entry.followUpDamage.isRangedWeapon,
+        }
+      : undefined;
+    performD20Roll(`${baseLabel} (Inspiración Heroica)`, entry.modifier, 'normal', nextFollowUp);
+  };
 
   const [formula, setFormula] = useState('1d20+5');
   const [error, setError] = useState<string | null>(null);
@@ -196,49 +223,64 @@ export const DiceRoller: React.FC = () => {
               </p>
             ) : (
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {rollHistory.map((item) => {
+                {rollHistory.map((item, idx) => {
                   const highlight = item.isCrit || item.isFumble || Boolean(item.isCriticalDamage);
+                  const canRerollWithInspiration =
+                    idx === 0 && Boolean(character?.heroicInspiration) && isD20CheckEntry(item);
                   return (
                     <div
                       key={item.id}
-                      className={`p-2.5 border-2 flex items-center justify-between gap-3 ${
+                      className={`p-2.5 border-2 space-y-2 ${
                         highlight
                           ? 'border-crimson bg-crimson-soft'
                           : 'border-ink bg-paper-pure'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-xs">{item.label}</span>
-                          {item.isCrit && (
-                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
-                              Crítico 20
-                            </span>
-                          )}
-                          {item.isCriticalDamage && (
-                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
-                              Daño Crítico
-                            </span>
-                          )}
-                          {item.isFumble && (
-                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
-                              Pifia 1
-                            </span>
-                          )}
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-xs">{item.label}</span>
+                            {item.isCrit && (
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                                Crítico 20
+                              </span>
+                            )}
+                            {item.isCriticalDamage && (
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                                Daño Crítico
+                              </span>
+                            )}
+                            {item.isFumble && (
+                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                                Pifia 1
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-xs text-ink-secondary break-all mt-0.5">
+                            {item.breakdown}
+                          </p>
                         </div>
-                        <p className="font-mono text-xs text-ink-secondary break-all mt-0.5">
-                          {item.breakdown}
-                        </p>
+                        <span
+                          className={`font-mono font-bold text-xl px-2.5 py-1 border-2 shrink-0 num ${
+                            highlight
+                              ? 'bg-crimson text-white border-ink'
+                              : 'bg-paper border-ink text-ink'
+                          }`}
+                        >
+                          {item.total}
+                        </span>
                       </div>
-                      <span
-                        className={`font-mono font-bold text-xl px-2.5 py-1 border-2 shrink-0 num ${
-                          highlight
-                            ? 'bg-crimson text-white border-ink'
-                            : 'bg-paper border-ink text-ink'
-                        }`}
-                      >
-                        {item.total}
-                      </span>
+
+                      {canRerollWithInspiration && (
+                        <button
+                          type="button"
+                          onClick={() => handleUseHeroicInspiration(item)}
+                          className="w-full min-h-[38px] px-2.5 py-1 border-2 border-ink bg-crimson text-white text-xs font-bold uppercase tracking-wide flex items-center justify-center gap-1.5 hover:bg-crimson-dark active:translate-y-[1px]"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          <span>Usar Inspiración Heroica (Repetir d20)</span>
+                        </button>
+                      )}
                     </div>
                   );
                 })}

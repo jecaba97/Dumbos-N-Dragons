@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Check,
   Dices,
   Flame,
   Focus,
@@ -7,8 +8,10 @@ import {
   Heart,
   Moon,
   Plus,
+  RotateCcw,
   Shield,
   Skull,
+  Sparkles,
   Sun,
   Swords,
   Trash2,
@@ -21,6 +24,7 @@ import { buildCriticalDamageFormula } from '../../engine/dice';
 import { formatSigned, generateId, getWeaponCombatStats, normalizeSearchText } from '../../engine/rules';
 import { useAppStore } from '../../store/useAppStore';
 import { isRangedWeaponCategory, playDamageSound } from '../../utils/soundEffects';
+import { getComputedWeaponMastery } from '../../utils/weaponMasteries';
 import type {
   Character,
   CharacterWeapon,
@@ -49,6 +53,32 @@ interface WeaponAttackResultState {
   isCrit: boolean;
   isFumble: boolean;
   damageFormula: string;
+}
+
+interface TurnEconomyState {
+  actionUsed: boolean;
+  bonusActionUsed: boolean;
+  reactionUsed: boolean;
+  movementRemaining: number;
+}
+
+// Estado de sesión en memoria por personaje (no se persiste en localStorage)
+const sessionTurnStateMap = new Map<string, TurnEconomyState>();
+
+function getInitialTurnState(characterId: string, speed: number): TurnEconomyState {
+  const existing = sessionTurnStateMap.get(characterId);
+  if (existing) {
+    return {
+      ...existing,
+      movementRemaining: Math.max(0, Math.min(speed, existing.movementRemaining)),
+    };
+  }
+  return {
+    actionUsed: false,
+    bonusActionUsed: false,
+    reactionUsed: false,
+    movementRemaining: Math.max(0, speed),
+  };
 }
 
 interface TabCombateProps {
@@ -97,6 +127,41 @@ export const TabCombate: React.FC<TabCombateProps> = ({
   const [expandedMasteryId, setExpandedMasteryId] = useState<string | null>(null);
   const [concentrationAlert, setConcentrationAlert] = useState<ConcentrationAlertState | null>(null);
   const [lastWeaponAttack, setLastWeaponAttack] = useState<WeaponAttackResultState | null>(null);
+  const [turnState, setTurnState] = useState<TurnEconomyState>(() =>
+    getInitialTurnState(character.id, stats.speed)
+  );
+
+  useEffect(() => {
+    setTurnState(getInitialTurnState(character.id, stats.speed));
+  }, [character.id, stats.speed]);
+
+  const updateTurnState = (patch: Partial<TurnEconomyState>) => {
+    setTurnState((prev) => {
+      const next: TurnEconomyState = {
+        ...prev,
+        ...patch,
+      };
+      next.movementRemaining = Math.max(0, Math.min(stats.speed, next.movementRemaining));
+      sessionTurnStateMap.set(character.id, next);
+      return next;
+    });
+  };
+
+  const resetTurn = () => {
+    const fresh: TurnEconomyState = {
+      actionUsed: false,
+      bonusActionUsed: false,
+      reactionUsed: false,
+      movementRemaining: Math.max(0, stats.speed),
+    };
+    sessionTurnStateMap.set(character.id, fresh);
+    setTurnState(fresh);
+    setLastWeaponAttack(null);
+  };
+
+  const clampedMovement = Math.max(0, Math.min(stats.speed, turnState.movementRemaining));
+  const movementPercent =
+    stats.speed > 0 ? Math.max(0, Math.min(100, Math.round((clampedMovement / stats.speed) * 100))) : 0;
 
   const hpPercent = Math.max(0, Math.min(100, Math.round((character.hpCurrent / stats.hpMax) * 100)));
 
@@ -266,6 +331,110 @@ export const TabCombate: React.FC<TabCombateProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Asistente de Turno (Economía de Acciones - solo en Modo Partida, estado de sesión) */}
+      {isPlay && (
+        <section
+          aria-label="Asistente de turno"
+          className="sheet-box p-3 space-y-2.5 bg-paper-pure"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-ink-rule pb-1.5">
+            <span className="sheet-label text-ink flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-crimson" /> Asistente de Turno
+            </span>
+            <button
+              type="button"
+              onClick={resetTurn}
+              className="min-h-[32px] px-2.5 border-2 border-ink bg-crimson text-white text-[11px] font-bold uppercase tracking-wide flex items-center gap-1 hover:bg-crimson-dark active:translate-y-[1px]"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Nuevo turno</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { key: 'actionUsed', label: 'Acción' },
+                { key: 'bonusActionUsed', label: 'Acción Adic.' },
+                { key: 'reactionUsed', label: 'Reacción' },
+              ] as const
+            ).map((slot) => {
+              const used = turnState[slot.key];
+              return (
+                <button
+                  key={slot.key}
+                  type="button"
+                  aria-pressed={used}
+                  onClick={() => updateTurnState({ [slot.key]: !used })}
+                  className={`min-h-[40px] px-1.5 py-1 border-2 text-[11px] font-bold uppercase tracking-wide flex items-center justify-center gap-1 transition-colors ${
+                    used
+                      ? 'border-ink bg-ink text-white/80 line-through'
+                      : 'border-ink bg-paper text-ink hover:bg-paper-muted'
+                  }`}
+                >
+                  <span
+                    className={`w-3.5 h-3.5 border flex items-center justify-center shrink-0 ${
+                      used ? 'border-white bg-crimson text-white' : 'border-ink bg-paper-pure'
+                    }`}
+                  >
+                    {used && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                  </span>
+                  <span className="truncate">{slot.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            <div className="flex-1 min-w-[140px] space-y-1">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold uppercase tracking-wide flex items-center gap-1 text-ink">
+                  <Footprints className="w-3.5 h-3.5 text-crimson" /> Movimiento
+                </span>
+                <span className="font-mono font-bold num">
+                  {clampedMovement} / {stats.speed} pies
+                </span>
+              </div>
+              <div className="h-2 w-full border border-ink bg-paper">
+                <div
+                  className={`h-full transition-all ${clampedMovement === 0 ? 'bg-crimson' : 'bg-ink'}`}
+                  style={{ width: `${movementPercent}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                disabled={clampedMovement <= 0}
+                onClick={() => updateTurnState({ movementRemaining: clampedMovement - 5 })}
+                className="min-h-[34px] px-2 border-2 border-ink bg-paper-pure font-mono font-bold text-xs hover:bg-paper-muted disabled:opacity-35"
+              >
+                -5
+              </button>
+              <button
+                type="button"
+                disabled={clampedMovement <= 0}
+                onClick={() => updateTurnState({ movementRemaining: clampedMovement - 10 })}
+                className="min-h-[34px] px-2 border-2 border-ink bg-paper-pure font-mono font-bold text-xs hover:bg-paper-muted disabled:opacity-35"
+              >
+                -10
+              </button>
+              <button
+                type="button"
+                disabled={clampedMovement >= stats.speed}
+                onClick={() => updateTurnState({ movementRemaining: stats.speed })}
+                title="Reiniciar movimiento"
+                aria-label="Reiniciar movimiento"
+                className="min-h-[34px] px-2 border-2 border-ink bg-paper font-bold text-xs hover:bg-paper-muted disabled:opacity-35"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* CA / Iniciativa / Velocidad */}
       <div className="grid grid-cols-3 gap-2.5">
         <div className="sheet-box p-3 text-center">
@@ -754,7 +923,9 @@ export const TabCombate: React.FC<TabCombateProps> = ({
           <div className="space-y-2.5">
             {character.weapons.map((wpn) => {
               const combat = getWeaponCombatStats(wpn, stats);
-              const masteryMeta = wpn.mastery ? WEAPON_MASTERIES[wpn.mastery] : null;
+              const computedMastery = wpn.mastery
+                ? getComputedWeaponMastery(wpn.mastery, wpn, character, stats)
+                : null;
               const masteryOpen = expandedMasteryId === wpn.id;
               const matchedDef = allWeapons.find(
                 (def) =>
@@ -772,17 +943,22 @@ export const TabCombate: React.FC<TabCombateProps> = ({
                         <span className="font-mono text-[11px] px-1.5 py-0.5 border border-ink bg-paper-muted">
                           {combat.abilityLabel}
                         </span>
-                        {masteryMeta && (
+                        {computedMastery && (
                           <button
                             type="button"
                             onClick={() => setExpandedMasteryId(masteryOpen ? null : wpn.id)}
-                            className={`text-[10px] font-bold uppercase px-1.5 py-0.5 border ${
+                            className={`text-[10px] font-bold uppercase px-1.5 py-0.5 border inline-flex items-center gap-1 ${
                               wpn.masteryActive
-                                ? 'border-crimson bg-crimson text-white'
-                                : 'border-ink bg-paper text-ink'
+                                ? 'border-crimson bg-crimson text-white hover:bg-crimson-dark'
+                                : 'border-ink bg-paper text-ink hover:bg-paper-muted'
                             }`}
                           >
-                            Maestría: {masteryMeta.name}
+                            <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                            <span>
+                              {wpn.masteryActive
+                                ? computedMastery.badgeText
+                                : `Maestría: ${computedMastery.name}`}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -805,9 +981,17 @@ export const TabCombate: React.FC<TabCombateProps> = ({
                     )}
                   </div>
 
-                  {masteryOpen && masteryMeta && (
-                    <div className="p-2 border-l-2 border-crimson bg-paper text-xs text-ink">
-                      <strong>{masteryMeta.name}:</strong> {masteryMeta.summary}
+                  {masteryOpen && computedMastery && (
+                    <div className="p-2 border-l-2 border-crimson bg-paper text-xs text-ink space-y-0.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <strong className="uppercase text-[11px] tracking-wide text-crimson">
+                          {computedMastery.badgeText}
+                        </strong>
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 border border-ink bg-paper-pure">
+                          {computedMastery.trigger}
+                        </span>
+                      </div>
+                      <p className="text-ink-secondary">{computedMastery.computedEffect}</p>
                     </div>
                   )}
 
@@ -864,73 +1048,115 @@ export const TabCombate: React.FC<TabCombateProps> = ({
                         </button>
                       </div>
 
-                      {/* Flujo inmediato tras tirada de ataque: botón vinculado de Tirar daño + Crítico 20 natural */}
+                      {/* Flujo inmediato tras tirada de ataque: botón vinculado de Tirar daño + Crítico 20 natural + Maestría */}
                       {lastWeaponAttack && lastWeaponAttack.weaponId === wpn.id && (
                         <div
-                          className={`p-2 border-2 flex items-center justify-between gap-2 ${
+                          className={`p-2 border-2 space-y-2 ${
                             lastWeaponAttack.isCrit
                               ? 'border-crimson bg-crimson-soft'
                               : 'border-ink bg-paper'
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="font-mono font-bold text-xs num">
-                                Ataque: {lastWeaponAttack.total}
-                              </span>
-                              {lastWeaponAttack.isCrit && (
-                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
-                                  ¡20 Natural · Crítico!
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-mono font-bold text-xs num">
+                                  Ataque: {lastWeaponAttack.total}
                                 </span>
-                              )}
-                              {lastWeaponAttack.isFumble && (
-                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-ink text-white">
-                                  Pifia 1
+                                {lastWeaponAttack.isCrit && (
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
+                                    ¡20 Natural · Crítico!
+                                  </span>
+                                )}
+                                {lastWeaponAttack.isFumble && (
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-ink text-white">
+                                    Pifia 1
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const isCrit = lastWeaponAttack.isCrit;
+                                  const dmgFormula = lastWeaponAttack.damageFormula;
+                                  performFormulaRoll(
+                                    dmgFormula,
+                                    isCrit
+                                      ? `Daño Crítico: ${wpn.name} (${wpn.damageType})`
+                                      : `Daño: ${wpn.name} (${wpn.damageType})`,
+                                    'normal',
+                                    isCrit,
+                                    { sound: 'none' }
+                                  );
+                                  playDamageSound(wpn.damageType, soundMuted, { isRangedWeapon });
+                                  setLastWeaponAttack(null);
+                                }}
+                                className={`min-h-[38px] px-2.5 py-1 border-2 border-ink font-bold text-xs flex items-center gap-1.5 ${
+                                  lastWeaponAttack.isCrit
+                                    ? 'bg-crimson text-white hover:bg-crimson-dark'
+                                    : 'bg-ink text-white hover:bg-ink-secondary'
+                                }`}
+                              >
+                                <Flame className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {lastWeaponAttack.isCrit
+                                    ? `Tirar daño crítico (${lastWeaponAttack.damageFormula})`
+                                    : `Tirar daño (${lastWeaponAttack.damageFormula})`}
                                 </span>
-                              )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLastWeaponAttack(null)}
+                                aria-label="Cerrar resultado de ataque"
+                                className="w-8 h-8 flex items-center justify-center border border-ink bg-paper-pure"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const isCrit = lastWeaponAttack.isCrit;
-                                const dmgFormula = lastWeaponAttack.damageFormula;
-                                performFormulaRoll(
-                                  dmgFormula,
-                                  isCrit
-                                    ? `Daño Crítico: ${wpn.name} (${wpn.damageType})`
-                                    : `Daño: ${wpn.name} (${wpn.damageType})`,
-                                  'normal',
-                                  isCrit,
-                                  { sound: 'none' }
-                                );
-                                playDamageSound(wpn.damageType, soundMuted, { isRangedWeapon });
-                                setLastWeaponAttack(null);
-                              }}
-                              className={`min-h-[38px] px-2.5 py-1 border-2 border-ink font-bold text-xs flex items-center gap-1.5 ${
-                                lastWeaponAttack.isCrit
-                                  ? 'bg-crimson text-white hover:bg-crimson-dark'
-                                  : 'bg-ink text-white hover:bg-ink-secondary'
-                              }`}
-                            >
-                              <Flame className="w-3.5 h-3.5 shrink-0" />
-                              <span>
-                                {lastWeaponAttack.isCrit
-                                  ? `Tirar daño crítico (${lastWeaponAttack.damageFormula})`
-                                  : `Tirar daño (${lastWeaponAttack.damageFormula})`}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setLastWeaponAttack(null)}
-                              aria-label="Cerrar resultado de ataque"
-                              className="w-8 h-8 flex items-center justify-center border border-ink bg-paper-pure"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          {/* Recordatorio interactivo de Maestría de Arma lista para aplicar */}
+                          {computedMastery && wpn.masteryActive && (
+                            <div className="pt-1.5 border-t border-ink-rule flex items-center justify-between gap-2 flex-wrap text-xs">
+                              <div className="min-w-0 flex-1">
+                                <span className="inline-flex items-center gap-1 font-bold text-[10px] uppercase px-1.5 py-0.5 bg-crimson text-white mr-1.5">
+                                  <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                                  {computedMastery.name}
+                                </span>
+                                <span className="text-ink-secondary">
+                                  <strong>{computedMastery.trigger}:</strong>{' '}
+                                  {computedMastery.shortSummary}
+                                </span>
+                              </div>
+                              {computedMastery.id === 'rozar' &&
+                                typeof computedMastery.grazeDamage === 'number' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const dmg = computedMastery.grazeDamage ?? 0;
+                                      performFormulaRoll(
+                                        String(dmg),
+                                        `Rozar (fallo): ${wpn.name} (${wpn.damageType})`,
+                                        'normal',
+                                        false,
+                                        { sound: 'none' }
+                                      );
+                                      playDamageSound(wpn.damageType, soundMuted, {
+                                        isRangedWeapon,
+                                      });
+                                      setLastWeaponAttack(null);
+                                    }}
+                                    className="min-h-[32px] px-2.5 border-2 border-ink bg-paper-pure text-crimson font-bold text-[11px] hover:bg-paper-muted shrink-0"
+                                  >
+                                    Aplicar Rozar ({computedMastery.grazeDamage}{' '}
+                                    {wpn.damageType})
+                                  </button>
+                                )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
