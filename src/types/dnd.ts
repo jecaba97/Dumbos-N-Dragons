@@ -1,6 +1,6 @@
 export const SCHEMA_VERSION = 1 as const;
 export const COMPENDIUM_SCHEMA_VERSION = 1 as const;
-export const MAX_CHARACTERS = 3 as const;
+export const MAX_CHARACTERS = 12 as const;
 
 export type AbilityKey = 'fue' | 'des' | 'con' | 'int' | 'sab' | 'car';
 
