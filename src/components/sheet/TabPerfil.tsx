@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Award, BookText, Hammer, Plus, ScrollText, Trash2, User } from 'lucide-react';
 import { PortraitUploader } from '../ui/CharacterPortrait';
-import { SRD_BACKGROUNDS } from '../../data/backgrounds';
 import { ABILITY_LABELS, ALIGNMENTS } from '../../data/constants';
 import { generateId, getAverageHpGain } from '../../engine/rules';
 import { useAppStore } from '../../store/useAppStore';
@@ -22,7 +21,7 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
   onChange,
   onOpenForge,
 }) => {
-  const { allClasses, allSubclasses, allSpecies, allFeats } = useAppStore();
+  const { allClasses, allSubclasses, allSpecies, allBackgrounds, allFeats } = useAppStore();
   const isPlay = mode === 'play';
 
   const selectedSpeciesDef = allSpecies.find((s) => s.id === character.speciesId);
@@ -322,7 +321,7 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
                   className="paper-select text-sm"
                   value={character.backgroundId}
                   onChange={(e) => {
-                    const bg = SRD_BACKGROUNDS.find((b) => b.id === e.target.value);
+                    const bg = allBackgrounds.find((b) => b.id === e.target.value);
                     onChange({
                       ...character,
                       backgroundId: e.target.value,
@@ -331,9 +330,9 @@ export const TabPerfil: React.FC<TabPerfilProps> = ({
                   }}
                 >
                   <option value="">Personalizado</option>
-                  {SRD_BACKGROUNDS.map((b) => (
+                  {allBackgrounds.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.name}
+                      {b.name} {b.sourcePackId ? '[Compendio]' : b.isHomebrew ? '[Forja]' : ''}
                     </option>
                   ))}
                 </select>

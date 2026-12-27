@@ -11,6 +11,7 @@ export interface CompendiumCounts {
   classes: number;
   subclasses: number;
   species: number;
+  backgrounds: number;
   feats: number;
   weapons: number;
   spells: number;
@@ -127,6 +128,7 @@ export function getCompendiumCounts(pack: CompendiumPack): CompendiumCounts {
   const classes = Array.isArray(pack.classes) ? pack.classes.length : 0;
   const subclasses = Array.isArray(pack.subclasses) ? pack.subclasses.length : 0;
   const species = Array.isArray(pack.species) ? pack.species.length : 0;
+  const backgrounds = Array.isArray(pack.backgrounds) ? pack.backgrounds.length : 0;
   const feats = Array.isArray(pack.feats) ? pack.feats.length : 0;
   const weapons = Array.isArray(pack.weapons) ? pack.weapons.length : 0;
   const spells = Array.isArray(pack.spells) ? pack.spells.length : 0;
@@ -134,10 +136,11 @@ export function getCompendiumCounts(pack: CompendiumPack): CompendiumCounts {
     classes,
     subclasses,
     species,
+    backgrounds,
     feats,
     weapons,
     spells,
-    total: classes + subclasses + species + feats + weapons + spells,
+    total: classes + subclasses + species + backgrounds + feats + weapons + spells,
   };
 }
 
@@ -146,6 +149,7 @@ export function formatCompendiumCounts(counts: CompendiumCounts): string {
   if (counts.classes > 0) parts.push(`${counts.classes} ${counts.classes === 1 ? 'clase' : 'clases'}`);
   if (counts.subclasses > 0) parts.push(`${counts.subclasses} ${counts.subclasses === 1 ? 'subclase' : 'subclases'}`);
   if (counts.species > 0) parts.push(`${counts.species} ${counts.species === 1 ? 'especie' : 'especies'}`);
+  if (counts.backgrounds > 0) parts.push(`${counts.backgrounds} ${counts.backgrounds === 1 ? 'trasfondo' : 'trasfondos'}`);
   if (counts.feats > 0) parts.push(`${counts.feats} ${counts.feats === 1 ? 'dote' : 'dotes'}`);
   if (counts.weapons > 0) parts.push(`${counts.weapons} ${counts.weapons === 1 ? 'arma' : 'armas'}`);
   if (counts.spells > 0) parts.push(`${counts.spells} ${counts.spells === 1 ? 'conjuro' : 'conjuros'}`);
@@ -192,13 +196,70 @@ export function validateCompendiumJson(
       return { ok: false, error: 'El compendio debe incluir un campo "name" no vacío.' };
     }
 
-    const categories = ['classes', 'subclasses', 'species', 'feats', 'weapons', 'spells'] as const;
+    const categories = ['classes', 'subclasses', 'species', 'backgrounds', 'feats', 'weapons', 'spells'] as const;
     for (const cat of categories) {
       if (obj[cat] !== undefined && !isValidEntityArray(obj[cat])) {
         return {
           ok: false,
           error: `La categoría "${cat}" debe ser un array de objetos con "id" y "name" válidos.`,
         };
+      }
+    }
+
+    // Validar que cada trasfondo incluya los campos requeridos
+    if (Array.isArray(obj.backgrounds)) {
+      for (const bg of obj.backgrounds as Array<Record<string, unknown>>) {
+        const bgLabel = String(bg.name ?? bg.id);
+        if (
+          !Array.isArray(bg.abilityOptions) ||
+          bg.abilityOptions.length === 0 ||
+          !bg.abilityOptions.every((a) => typeof a === 'string' && a.trim() !== '')
+        ) {
+          return {
+            ok: false,
+            error: `El trasfondo "${bgLabel}" debe incluir un array "abilityOptions" no vacío.`,
+          };
+        }
+        if (typeof bg.originFeatId !== 'string' || !bg.originFeatId.trim()) {
+          return {
+            ok: false,
+            error: `El trasfondo "${bgLabel}" debe especificar un "originFeatId" válido.`,
+          };
+        }
+        if (
+          !Array.isArray(bg.skillProficiencies) ||
+          !bg.skillProficiencies.every((s) => typeof s === 'string' && s.trim() !== '')
+        ) {
+          return {
+            ok: false,
+            error: `El trasfondo "${bgLabel}" debe incluir un array "skillProficiencies" válido.`,
+          };
+        }
+        if (typeof bg.toolProficiency !== 'string' || !bg.toolProficiency.trim()) {
+          return {
+            ok: false,
+            error: `El trasfondo "${bgLabel}" debe especificar un "toolProficiency" válido.`,
+          };
+        }
+        if (
+          !Array.isArray(bg.startingEquipment) ||
+          !bg.startingEquipment.every((item) => typeof item === 'string')
+        ) {
+          return {
+            ok: false,
+            error: `El trasfondo "${bgLabel}" debe incluir un array "startingEquipment" válido.`,
+          };
+        }
+        if (
+          typeof bg.startingGold !== 'number' ||
+          !Number.isFinite(bg.startingGold) ||
+          bg.startingGold < 0
+        ) {
+          return {
+            ok: false,
+            error: `El trasfondo "${bgLabel}" debe especificar un "startingGold" numérico >= 0.`,
+          };
+        }
       }
     }
 
@@ -249,6 +310,12 @@ export function validateCompendiumJson(
       species: Array.isArray(obj.species)
         ? (obj.species as CompendiumPack['species'])!.map((x) => ({ ...x, sourcePackId: packId }))
         : undefined,
+      backgrounds: Array.isArray(obj.backgrounds)
+        ? (obj.backgrounds as CompendiumPack['backgrounds'])!.map((x) => ({
+            ...x,
+            sourcePackId: packId,
+          }))
+        : undefined,
       feats: Array.isArray(obj.feats)
         ? (obj.feats as CompendiumPack['feats'])!.map((x) => ({ ...x, sourcePackId: packId }))
         : undefined,
@@ -264,7 +331,8 @@ export function validateCompendiumJson(
     if (counts.total === 0) {
       return {
         ok: false,
-        error: 'El compendio no contiene ningún elemento en classes, subclasses, species, feats, weapons o spells.',
+        error:
+          'El compendio no contiene ningún elemento en classes, subclasses, species, backgrounds, feats, weapons o spells.',
       };
     }
 
@@ -282,7 +350,7 @@ export function createCompendiumTemplate(): CompendiumPack {
     version: '1.0.0',
     author: 'Tu Nombre o Mesa',
     description:
-      'Plantilla lista para editar e importar en Dumbos N\' Dragons. Incluye 1 ejemplo de subclase, especie con linajes, dote, arma y conjuro.',
+      'Plantilla lista para editar e importar en Dumbos N\' Dragons. Incluye 1 ejemplo de subclase, especie con linajes, trasfondo, dote, arma y conjuro.',
     enabled: true,
     subclasses: [
       {
@@ -379,6 +447,20 @@ export function createCompendiumTemplate(): CompendiumPack {
             ],
           },
         ],
+      },
+    ],
+    backgrounds: [
+      {
+        id: 'cazador-reliquias-ejemplo',
+        name: 'Cazador de Reliquias (Ejemplo)',
+        description:
+          'Recorriste ruinas antiguas y criptas olvidadas buscando artefactos arcanos e historias perdidas.',
+        abilityOptions: ['des', 'int', 'sab'],
+        originFeatId: 'alerta',
+        skillProficiencies: ['investigacion', 'percepcion'],
+        toolProficiency: 'Herramientas de ladrón',
+        startingEquipment: ['Lupa', 'Cuerda de cáñamo (50 pies)', 'Ropa de viaje', 'Diario de campo'],
+        startingGold: 15,
       },
     ],
     feats: [
@@ -509,6 +591,10 @@ export function buildUnifiedCompendiumPack(packs: CompendiumPack[]): CompendiumP
     ),
     species: dedupeById(
       activePacks.map((p) => p.species),
+      unifiedId
+    ),
+    backgrounds: dedupeById(
+      activePacks.map((p) => p.backgrounds),
       unifiedId
     ),
     feats: dedupeById(

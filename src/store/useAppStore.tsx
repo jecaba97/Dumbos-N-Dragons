@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { SRD_BACKGROUNDS } from '../data/backgrounds';
 import { SRD_CLASSES } from '../data/classes';
 import { SRD_WEAPONS } from '../data/equipment';
 import { SRD_FEATS } from '../data/feats';
@@ -18,6 +19,7 @@ import {
   MAX_CHARACTERS,
   SCHEMA_VERSION,
   type AppStorageData,
+  type BackgroundDefinition,
   type Character,
   type ClassDefinition,
   type CompendiumPack,
@@ -110,6 +112,7 @@ interface AppStoreValue {
   allClasses: ClassDefinition[];
   allSubclasses: SubclassDefinition[];
   allSpecies: SpeciesDefinition[];
+  allBackgrounds: BackgroundDefinition[];
   allFeats: FeatDefinition[];
   allWeapons: WeaponDefinition[];
   allSpells: SpellDefinition[];
@@ -284,6 +287,11 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         data.homebrew.species
       ),
     [activePacks, data.homebrew.species]
+  );
+
+  const allBackgrounds = useMemo(
+    () => mergeCatalogLayers(SRD_BACKGROUNDS, ...activePacks.map((p) => p.backgrounds)),
+    [activePacks]
   );
 
   const allFeats = useMemo(
@@ -777,6 +785,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     allClasses,
     allSubclasses,
     allSpecies,
+    allBackgrounds,
     allFeats,
     allWeapons,
     allSpells,
@@ -837,6 +846,7 @@ export function useCatalog() {
     allClasses,
     allSubclasses,
     allSpecies,
+    allBackgrounds,
     allFeats,
     allWeapons,
     allSpells,
@@ -848,6 +858,7 @@ export function useCatalog() {
     classes: allClasses,
     subclasses: allSubclasses,
     species: allSpecies,
+    backgrounds: allBackgrounds,
     feats: allFeats,
     weapons: allWeapons,
     spells: allSpells,

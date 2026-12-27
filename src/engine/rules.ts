@@ -48,6 +48,18 @@ export function resolveSpellFromCatalog(
   );
 }
 
+export function resolveFeatFromCatalog(
+  featNameOrId: string,
+  allFeats: FeatDefinition[]
+): FeatDefinition | undefined {
+  const byId = allFeats.find((f) => f.id === featNameOrId);
+  if (byId) return byId;
+  const target = normalizeSearchText(featNameOrId);
+  return allFeats.find(
+    (f) => normalizeSearchText(f.id) === target || normalizeSearchText(f.name) === target
+  );
+}
+
 export function getProficiencyBonus(level: number): number {
   const clamped = Math.max(1, Math.min(20, Math.floor(level) || 1));
   return Math.floor((clamped - 1) / 4) + 2;

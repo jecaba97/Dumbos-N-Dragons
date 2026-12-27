@@ -187,6 +187,8 @@ export interface SpeciesDefinition {
 export interface BackgroundDefinition {
   id: string;
   name: string;
+  isHomebrew?: boolean;
+  sourcePackId?: string;
   description: string;
   abilityOptions: AbilityKey[];
   originFeatId: string;
@@ -453,6 +455,7 @@ export interface CompendiumPack {
   classes?: ClassDefinition[];
   subclasses?: SubclassDefinition[];
   species?: SpeciesDefinition[];
+  backgrounds?: BackgroundDefinition[];
   feats?: FeatDefinition[];
   weapons?: WeaponDefinition[];
   spells?: SpellDefinition[];

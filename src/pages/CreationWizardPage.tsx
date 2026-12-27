@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Sparkles } from 'lucide-react';
 import { CharacterPortrait, PortraitUploader } from '../components/ui/CharacterPortrait';
-import { SRD_BACKGROUNDS } from '../data/backgrounds';
 import {
   ABILITY_KEYS,
   ABILITY_LABELS,
@@ -24,6 +23,7 @@ import {
   formatSigned,
   generateId,
   getAverageHpGain,
+  resolveFeatFromCatalog,
   resolveSpellFromCatalog,
 } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
@@ -58,7 +58,15 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
   onBack,
   onComplete,
 }) => {
-  const { allClasses, allSubclasses, allSpecies, allFeats, allWeapons, allSpells } = useAppStore();
+  const {
+    allClasses,
+    allSubclasses,
+    allSpecies,
+    allBackgrounds,
+    allFeats,
+    allWeapons,
+    allSpells,
+  } = useAppStore();
 
   const [step, setStep] = useState(0);
 
@@ -77,7 +85,9 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
   const [classSkills, setClassSkills] = useState<SkillKey[]>([]);
 
   // Paso 3: Trasfondo y Atributos (Reglas 2024)
-  const [backgroundId, setBackgroundId] = useState(SRD_BACKGROUNDS[12]?.id ?? SRD_BACKGROUNDS[0].id);
+  const [backgroundId, setBackgroundId] = useState(
+    allBackgrounds[12]?.id ?? allBackgrounds[0]?.id ?? 'soldado'
+  );
   const [abilityMethod, setAbilityMethod] = useState<AbilityMethod>('standard');
   const [baseAbilities, setBaseAbilities] = useState<Record<AbilityKey, number>>({
     fue: 15,
@@ -104,7 +114,11 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
 
   const selectedSpecies = allSpecies.find((s) => s.id === speciesId) ?? allSpecies[0];
   const selectedClass = allClasses.find((c) => c.id === classId) ?? allClasses[0];
-  const selectedBg = SRD_BACKGROUNDS.find((b) => b.id === backgroundId) ?? SRD_BACKGROUNDS[0];
+  const selectedBg = allBackgrounds.find((b) => b.id === backgroundId) ?? allBackgrounds[0];
+  const selectedBgOriginFeat = useMemo(
+    () => (selectedBg.originFeatId ? resolveFeatFromCatalog(selectedBg.originFeatId, allFeats) : undefined),
+    [selectedBg.originFeatId, allFeats]
+  );
 
   const availableLineages = selectedSpecies?.lineages ?? [];
   const effectiveLineage =
@@ -172,14 +186,13 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
 
   const extraSkillsAllowed = useMemo(() => {
     let count = selectedSpecies?.modifiers?.extraSkillProficiencies ?? 0;
-    const bgFeat = allFeats.find((f) => f.id === selectedBg.originFeatId);
-    count += bgFeat?.modifiers?.extraSkillProficiencies ?? 0;
+    count += selectedBgOriginFeat?.modifiers?.extraSkillProficiencies ?? 0;
     if (selectedSpecies?.extraOriginFeat) {
       const hFeat = allFeats.find((f) => f.id === humanExtraFeatId);
       count += hFeat?.modifiers?.extraSkillProficiencies ?? 0;
     }
     return count;
-  }, [selectedSpecies, selectedBg, allFeats, humanExtraFeatId]);
+  }, [selectedSpecies, selectedBgOriginFeat, allFeats, humanExtraFeatId]);
 
   const toggleExtraSkill = (sk: SkillKey) => {
     if (extraSkills.includes(sk)) {
@@ -222,7 +235,7 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
     if (selectedBg.originFeatId) {
       selectedFeats.push({
         id: generateId('sfeat'),
-        featId: selectedBg.originFeatId,
+        featId: selectedBgOriginFeat?.id ?? selectedBg.originFeatId,
         source: 'origen',
         levelAcquired: 1,
       });
@@ -760,17 +773,18 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                 className="paper-select"
                 value={backgroundId}
                 onChange={(e) => {
-                  const nextBg = SRD_BACKGROUNDS.find((b) => b.id === e.target.value);
+                  const nextBg = allBackgrounds.find((b) => b.id === e.target.value);
                   setBackgroundId(e.target.value);
                   if (nextBg) {
                     setBgPlus2(nextBg.abilityOptions[0]);
-                    setBgPlus1(nextBg.abilityOptions[1]);
+                    setBgPlus1(nextBg.abilityOptions[1] ?? nextBg.abilityOptions[0]);
                   }
                 }}
               >
-                {SRD_BACKGROUNDS.map((bg) => (
+                {allBackgrounds.map((bg) => (
                   <option key={bg.id} value={bg.id}>
                     {bg.name} ({bg.abilityOptions.map((a) => ABILITY_LABELS[a].short).join(', ')})
+                    {bg.sourcePackId ? ' [Compendio]' : bg.isHomebrew ? ' [Forja]' : ''}
                   </option>
                 ))}
               </select>
@@ -782,7 +796,7 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                 </p>
                 <p>
                   <strong>Dote de Origen:</strong>{' '}
-                  {allFeats.find((f) => f.id === selectedBg.originFeatId)?.name ?? selectedBg.originFeatId}
+                  {selectedBgOriginFeat?.name ?? selectedBg.originFeatId}
                 </p>
                 <p>
                   <strong>Herramienta:</strong> {selectedBg.toolProficiency} · <strong>Oro inicial:</strong>{' '}
@@ -1003,15 +1017,12 @@ export const CreationWizardPage: React.FC<CreationWizardPageProps> = ({
                 <Sparkles className="w-4 h-4 text-crimson" />
                 <p className="sheet-label text-ink">Dote de Origen del Trasfondo ({selectedBg.name})</p>
               </div>
-              {(() => {
-                const f = allFeats.find((x) => x.id === selectedBg.originFeatId);
-                return f ? (
-                  <div className="bg-paper p-3 border border-ink">
-                    <p className="font-bold text-sm">{f.name}</p>
-                    <p className="text-xs text-ink-secondary mt-1">{f.description}</p>
-                  </div>
-                ) : null;
-              })()}
+              {selectedBgOriginFeat ? (
+                <div className="bg-paper p-3 border border-ink">
+                  <p className="font-bold text-sm">{selectedBgOriginFeat.name}</p>
+                  <p className="text-xs text-ink-secondary mt-1">{selectedBgOriginFeat.description}</p>
+                </div>
+              ) : null}
             </div>
 
             {selectedSpecies.extraOriginFeat && (
