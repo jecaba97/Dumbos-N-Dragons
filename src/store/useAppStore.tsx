@@ -16,6 +16,13 @@ import { rollD20Check, rollFormula } from '../engine/dice';
 import { createBlankCharacter, generateId } from '../engine/rules';
 import { playDiceRollSound } from '../utils/soundEffects';
 import {
+  getBackupFilename,
+  loadLastBackupTimestamp,
+  saveLastBackupTimestamp,
+  shareBackupBundle,
+  validateBackupJson,
+} from '../utils/backup';
+import {
   MAX_CHARACTERS,
   SCHEMA_VERSION,
   type AppStorageData,
@@ -143,6 +150,9 @@ interface AppStoreValue {
 
   exportCharacterJson: (id: string) => void;
   exportFullBackupJson: () => void;
+  shareFullBackupJson: () => Promise<'shared' | 'cancelled' | 'unsupported' | 'error'>;
+  restoreFullBackupJson: (rawJson: string) => ImportResult;
+  lastBackupAt: string | null;
   exportHomebrewJson: () => void;
   importFromJson: (rawJson: string) => ImportResult;
 
@@ -214,6 +224,7 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [lastRoll, setLastRoll] = useState<DiceRollEntry | null>(null);
   const [rollerOpen, setRollerOpen] = useState(false);
   const [soundMuted, setSoundMuted] = useState<boolean>(loadInitialSoundMuted);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(loadLastBackupTimestamp);
 
   useEffect(() => {
     try {
@@ -596,16 +607,111 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [data.characters, data.homebrew]
   );
 
-  const exportFullBackupJson = useCallback(() => {
-    const bundle: ExportBundle = {
+  const buildFullBackupBundle = useCallback((): ExportBundle => {
+    return {
       schemaVersion: SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       type: 'full',
       characters: data.characters,
       homebrew: data.homebrew,
     };
-    triggerJsonDownload(`dumbos-n-dragons-copia.json`, bundle);
   }, [data.characters, data.homebrew]);
+
+  const exportFullBackupJson = useCallback(() => {
+    const now = new Date();
+    const bundle = buildFullBackupBundle();
+    triggerJsonDownload(getBackupFilename(now), bundle);
+    setLastBackupAt(saveLastBackupTimestamp(now.toISOString()));
+  }, [buildFullBackupBundle]);
+
+  const shareFullBackupJson = useCallback(async () => {
+    const bundle = buildFullBackupBundle();
+    const result = await shareBackupBundle(bundle);
+    if (result === 'shared') {
+      setLastBackupAt(saveLastBackupTimestamp(new Date().toISOString()));
+    }
+    return result;
+  }, [buildFullBackupBundle]);
+
+  const restoreFullBackupJson = useCallback((rawJson: string): ImportResult => {
+    const validation = validateBackupJson(rawJson);
+    if (!validation.ok) {
+      return { ok: false, message: validation.error };
+    }
+
+    const usedIds = new Set<string>();
+    const restoredChars: Character[] = validation.characters
+      .slice(0, MAX_CHARACTERS)
+      .map((rawChar) => {
+        const candidateId = rawChar.id && !usedIds.has(rawChar.id) ? rawChar.id : generateId('pj');
+        usedIds.add(candidateId);
+        return {
+          ...createBlankCharacter(),
+          ...rawChar,
+          id: candidateId,
+          activeConditions: Array.isArray(rawChar.activeConditions) ? rawChar.activeConditions : [],
+          exhaustionLevel: Math.max(
+            0,
+            Math.min(6, Math.floor(Number(rawChar.exhaustionLevel) || 0))
+          ),
+          concentrationSpell:
+            typeof rawChar.concentrationSpell === 'string' && rawChar.concentrationSpell.trim()
+              ? rawChar.concentrationSpell
+              : null,
+          classResources: Array.isArray(rawChar.classResources) ? rawChar.classResources : [],
+          schemaVersion: SCHEMA_VERSION,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+
+    setData((prev) => {
+      const nextHb: HomebrewCatalog = validation.homebrew
+        ? {
+            classes: Array.isArray(validation.homebrew.classes)
+              ? validation.homebrew.classes.map((x) => ({ ...x, isHomebrew: true }))
+              : prev.homebrew.classes,
+            subclasses: Array.isArray(validation.homebrew.subclasses)
+              ? validation.homebrew.subclasses.map((x) => ({ ...x, isHomebrew: true }))
+              : prev.homebrew.subclasses,
+            species: Array.isArray(validation.homebrew.species)
+              ? validation.homebrew.species.map((x) => ({ ...x, isHomebrew: true }))
+              : prev.homebrew.species,
+            feats: Array.isArray(validation.homebrew.feats)
+              ? validation.homebrew.feats.map((x) => ({ ...x, isHomebrew: true }))
+              : prev.homebrew.feats,
+            weapons: Array.isArray(validation.homebrew.weapons)
+              ? validation.homebrew.weapons.map((x) => ({ ...x, isHomebrew: true }))
+              : prev.homebrew.weapons,
+          }
+        : prev.homebrew;
+
+      return {
+        ...prev,
+        characters: validation.hasCharactersField ? restoredChars : prev.characters,
+        homebrew: nextHb,
+      };
+    });
+
+    const parts: string[] = [];
+    if (validation.hasCharactersField) {
+      parts.push(
+        `${restoredChars.length} personaje${restoredChars.length === 1 ? '' : 's'} restaurado${restoredChars.length === 1 ? '' : 's'}`
+      );
+    }
+    if (validation.homebrewCount > 0) {
+      parts.push(
+        `${validation.homebrewCount} elemento${validation.homebrewCount === 1 ? '' : 's'} de Forja restaurado${validation.homebrewCount === 1 ? '' : 's'}`
+      );
+    }
+    const skipped = validation.characters.length - restoredChars.length;
+    if (skipped > 0) {
+      parts.push(
+        `${skipped} omitido${skipped === 1 ? '' : 's'} por el límite de ${MAX_CHARACTERS} personajes`
+      );
+    }
+
+    return { ok: true, message: parts.join(' · ') || 'Copia restaurada correctamente.' };
+  }, []);
 
   const exportHomebrewJson = useCallback(() => {
     const bundle: ExportBundle = {
@@ -812,6 +918,9 @@ export const AppStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     exportUnifiedCompendium,
     exportCharacterJson,
     exportFullBackupJson,
+    shareFullBackupJson,
+    restoreFullBackupJson,
+    lastBackupAt,
     exportHomebrewJson,
     importFromJson,
     rollMode,

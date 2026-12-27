@@ -58,6 +58,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     deleteCharacter,
     exportCharacterJson,
     exportFullBackupJson,
+    shareFullBackupJson,
+    restoreFullBackupJson,
+    lastBackupAt,
     importFromJson,
   } = useAppStore();
 
@@ -381,6 +384,12 @@ export const HomePage: React.FC<HomePageProps> = ({
         onChangeMode={handleChangeMode}
         onSelectLightTheme={handleSelectLightTheme}
         onSelectDarkTheme={handleSelectDarkTheme}
+        hasBackupData={characters.length > 0 || homebrewTotal > 0}
+        hasCharacters={characters.length > 0}
+        lastBackupAt={lastBackupAt}
+        onDownloadBackup={exportFullBackupJson}
+        onShareBackup={shareFullBackupJson}
+        onRestoreBackup={restoreFullBackupJson}
       />
     </div>
   );

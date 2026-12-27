@@ -40,7 +40,7 @@ export const Modal: React.FC<ModalProps> = ({
       onClick={onClose}
     >
       <div
-        className={`w-full bg-paper border-2 border-ink flex flex-col max-h-[90vh] ${
+        className={`w-full bg-paper border-2 border-ink flex flex-col max-h-[85vh] ${
           variant === 'sheet' ? 'max-w-xl border-b-0' : 'max-w-md shadow-ink'
         }`}
         onClick={(e) => e.stopPropagation()}

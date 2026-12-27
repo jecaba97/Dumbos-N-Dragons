@@ -211,6 +211,18 @@
 }
 
 @layer base {
+  html[data-text-scale='compact'] {
+    font-size: 14.5px;
+  }
+
+  html[data-text-scale='normal'] {
+    font-size: 16px;
+  }
+
+  html[data-text-scale='comfortable'] {
+    font-size: 17.5px;
+  }
+
   html,
   body {
     background-color: #FAFAFA;
@@ -636,6 +648,7 @@
 
   html,
   body {
+    font-size: 16px !important;
     background-color: #FFFFFF !important;
     color: #000000 !important;
     overflow: visible !important;
