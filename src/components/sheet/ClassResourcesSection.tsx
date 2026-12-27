@@ -210,8 +210,8 @@ export const ClassResourcesSection: React.FC<ClassResourcesSectionProps> = ({
                 </div>
 
                 {/* Controles táctiles de gasto / recuperación */}
-                {res.max <= 10 ? (
-                  <div className="flex flex-wrap gap-1.5">
+                {res.max <= 12 ? (
+                  <div className="flex flex-wrap gap-1">
                     {Array.from({ length: res.max }).map((_, i) => {
                       const isSpent = i < used;
                       return (
@@ -220,14 +220,24 @@ export const ClassResourcesSection: React.FC<ClassResourcesSectionProps> = ({
                           type="button"
                           onClick={() => toggleBox(res.id, i)}
                           aria-label={`${res.name} carga ${i + 1}`}
-                          aria-pressed={isSpent}
-                          className={`w-10 h-10 border-2 border-ink font-mono font-bold text-sm transition-colors ${
-                            isSpent
-                              ? 'bg-crimson text-white'
-                              : 'bg-paper-pure text-ink hover:bg-paper-muted'
-                          }`}
+                          aria-pressed={!isSpent}
+                          title={isSpent ? 'Gastado — pulsa para recuperar' : 'Disponible — pulsa para gastar'}
+                          className="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform focus:outline-none"
                         >
-                          {isSpent ? '✕' : '○'}
+                          <span
+                            className="w-5 h-5 rotate-45 border-2 transition-colors"
+                            style={
+                              isSpent
+                                ? {
+                                    backgroundColor: 'transparent',
+                                    borderColor: 'var(--theme-border)',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--theme-accent)',
+                                    borderColor: 'var(--theme-border)',
+                                  }
+                            }
+                          />
                         </button>
                       );
                     })}

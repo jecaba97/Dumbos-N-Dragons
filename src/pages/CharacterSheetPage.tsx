@@ -117,6 +117,7 @@ export const CharacterSheetPage: React.FC<CharacterSheetPageProps> = ({
               <CharacterPortrait
                 src={character.portrait}
                 name={character.name}
+                classId={character.classId}
                 size="sm"
               />
               <div className="min-w-0">

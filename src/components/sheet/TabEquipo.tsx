@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Backpack, Coins, Plus, Scale, Search, Trash2, X } from 'lucide-react';
 import { generateId, normalizeSearchText } from '../../engine/rules';
 import type { Character, CurrencyPurse, DerivedCharacterStats, InventoryItem } from '../../types/dnd';
+import { RpgDivider } from '../ui/RpgDecorations';
 
 interface TabEquipoProps {
   character: Character;
@@ -239,6 +240,8 @@ export const TabEquipo: React.FC<TabEquipoProps> = ({
           </button>
         </div>
       </form>
+
+      <RpgDivider variant="diamond" />
 
       {/* Lista de Inventario */}
       <section className="space-y-2">

@@ -307,6 +307,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <CharacterPortrait
                           src={char.portrait}
                           name={char.name}
+                          classId={char.classId}
                           size="md"
                         />
                         <div className="min-w-0">

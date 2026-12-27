@@ -282,36 +282,80 @@
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2
       bg-crimson text-white font-bold border-2 border-ink
-      active:translate-y-[1px] active:bg-crimson-dark
-      disabled:opacity-40 disabled:cursor-not-allowed transition-colors;
+      active:bg-crimson-dark
+      disabled:opacity-40 disabled:cursor-not-allowed;
+    transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease, border-color 120ms ease;
   }
 
   .btn-ink {
     @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2
       bg-ink text-white font-bold border-2 border-ink
-      active:translate-y-[1px] active:bg-ink-secondary
-      disabled:opacity-40 disabled:cursor-not-allowed transition-colors;
+      active:bg-ink-secondary
+      disabled:opacity-40 disabled:cursor-not-allowed;
+    transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease, border-color 120ms ease;
   }
 
   .btn-paper {
     @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2
       bg-paper-pure text-ink font-bold border-2 border-ink
-      hover:bg-paper-muted active:translate-y-[1px]
-      disabled:opacity-40 disabled:cursor-not-allowed transition-colors;
+      hover:bg-paper-muted
+      disabled:opacity-40 disabled:cursor-not-allowed;
+    transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease, border-color 120ms ease;
   }
 
   .btn-paper-thin {
     @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-3 py-2
       bg-paper-pure text-ink font-semibold border border-ink
-      hover:bg-paper-muted active:translate-y-[1px]
-      disabled:opacity-40 disabled:cursor-not-allowed transition-colors;
+      hover:bg-paper-muted
+      disabled:opacity-40 disabled:cursor-not-allowed;
+    transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease, border-color 120ms ease;
   }
 
   .btn-danger-outline {
     @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2
       bg-paper-pure text-crimson font-bold border-2 border-crimson
-      hover:bg-crimson-soft active:translate-y-[1px]
-      disabled:opacity-40 disabled:cursor-not-allowed transition-colors;
+      hover:bg-crimson-soft
+      disabled:opacity-40 disabled:cursor-not-allowed;
+    transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease, border-color 120ms ease;
+  }
+
+  /* Clic físico Pen & Paper en botones y tarjetas pulsables con sombra dura */
+  .btn-primary:not(:disabled):active,
+  .btn-ink:not(:disabled):active,
+  .btn-paper:not(:disabled):active,
+  .btn-paper-thin:not(:disabled):active,
+  .btn-danger-outline:not(:disabled):active {
+    transform: translate(2px, 2px);
+  }
+
+  button.shadow-ink,
+  a.shadow-ink,
+  button.shadow-ink-sm,
+  a.shadow-ink-sm,
+  button.shadow-ink-red,
+  a.shadow-ink-red {
+    transition: transform 75ms ease-out, box-shadow 75ms ease-out, background-color 120ms ease, border-color 120ms ease;
+  }
+
+  button.shadow-ink:not(:disabled):active,
+  a.shadow-ink:active,
+  .btn-primary.shadow-ink:not(:disabled):active,
+  .btn-ink.shadow-ink:not(:disabled):active,
+  .btn-paper.shadow-ink:not(:disabled):active {
+    transform: translate(2px, 2px);
+    box-shadow: 0px 0px 0px var(--theme-shadow);
+  }
+
+  button.shadow-ink-sm:not(:disabled):active,
+  a.shadow-ink-sm:active {
+    transform: translate(1px, 1px);
+    box-shadow: 0px 0px 0px var(--theme-shadow);
+  }
+
+  button.shadow-ink-red:not(:disabled):active,
+  a.shadow-ink-red:active {
+    transform: translate(2px, 2px);
+    box-shadow: 0px 0px 0px var(--theme-accent);
   }
 
   .paper-input {
@@ -638,6 +682,110 @@
 
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* =========================================================
+   Animaciones de partida ("Juice") — Pack Lineal Pen & Paper
+   ========================================================= */
+@keyframes dnd-crit-flash {
+  0% {
+    border-color: var(--theme-accent);
+    box-shadow: 0 0 0 0 var(--theme-accent), 2px 2px 0px var(--theme-accent);
+  }
+  35% {
+    border-color: var(--theme-accent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--theme-accent) 45%, transparent), 2px 2px 0px var(--theme-accent);
+  }
+  70% {
+    border-color: var(--theme-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 25%, transparent), 2px 2px 0px var(--theme-accent);
+  }
+  100% {
+    border-color: var(--theme-accent);
+    box-shadow: 0 0 0 0 transparent, 2px 2px 0px var(--theme-shadow);
+  }
+}
+
+@keyframes dnd-fumble-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes dnd-hp-pulse {
+  0% {
+    background-color: var(--theme-surface);
+    border-color: var(--theme-border);
+  }
+  35% {
+    background-color: color-mix(in srgb, var(--theme-accent) 16%, var(--theme-surface));
+    border-color: var(--theme-accent);
+  }
+  100% {
+    background-color: var(--theme-surface);
+    border-color: var(--theme-border);
+  }
+}
+
+.animate-dnd-crit {
+  animation: dnd-crit-flash 450ms ease-out both;
+}
+
+.animate-dnd-fumble {
+  animation: dnd-fumble-shake 240ms ease-in-out both;
+}
+
+.animate-dnd-hp-pulse {
+  animation: dnd-hp-pulse 300ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dnd-crit,
+  .animate-dnd-fumble,
+  .animate-dnd-hp-pulse {
+    animation: none !important;
+  }
+
+  .btn-primary,
+  .btn-ink,
+  .btn-paper,
+  .btn-paper-thin,
+  .btn-danger-outline,
+  button.shadow-ink,
+  a.shadow-ink,
+  button.shadow-ink-sm,
+  a.shadow-ink-sm,
+  button.shadow-ink-red,
+  a.shadow-ink-red {
+    transition: none !important;
+  }
+
+  .btn-primary:not(:disabled):active,
+  .btn-ink:not(:disabled):active,
+  .btn-paper:not(:disabled):active,
+  .btn-paper-thin:not(:disabled):active,
+  .btn-danger-outline:not(:disabled):active,
+  button.shadow-ink:not(:disabled):active,
+  a.shadow-ink:active,
+  button.shadow-ink-sm:not(:disabled):active,
+  a.shadow-ink-sm:active,
+  button.shadow-ink-red:not(:disabled):active,
+  a.shadow-ink-red:active {
+    transform: none !important;
+  }
 }
 
 @media print {

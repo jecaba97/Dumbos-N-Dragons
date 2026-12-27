@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Trash2, User } from 'lucide-react';
 import { processPortraitImage } from '../../engine/portrait';
+import { ClassEmblem } from './RpgDecorations';
 
 interface CharacterPortraitProps {
   src?: string;
   name: string;
+  classId?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
 }
@@ -18,20 +20,26 @@ const SIZE_CLASSES: Record<NonNullable<CharacterPortraitProps['size']>, string> 
 
 const ICON_CLASSES: Record<NonNullable<CharacterPortraitProps['size']>, string> = {
   xs: 'w-5 h-5',
-  sm: 'w-5 h-5',
-  md: 'w-7 h-7',
-  lg: 'w-10 h-10',
+  sm: 'w-6 h-6',
+  md: 'w-8 h-8',
+  lg: 'w-12 h-12',
 };
 
 export const CharacterPortrait: React.FC<CharacterPortraitProps> = ({
   src,
   name,
+  classId,
   size = 'md',
   className = '',
 }) => {
   return (
     <div
-      className={`${SIZE_CLASSES[size]} shrink-0 border-2 border-black bg-paper-muted overflow-hidden flex items-center justify-center ${className}`}
+      className={`${SIZE_CLASSES[size]} shrink-0 border-2 overflow-hidden flex items-center justify-center ${className}`}
+      style={{
+        borderColor: 'var(--theme-border)',
+        backgroundColor: 'var(--theme-subtle)',
+        color: 'var(--theme-ink)',
+      }}
     >
       {src ? (
         <img
@@ -40,7 +48,7 @@ export const CharacterPortrait: React.FC<CharacterPortraitProps> = ({
           className="w-full h-full object-cover grayscale contrast-150"
         />
       ) : (
-        <User className={`${ICON_CLASSES[size]} text-ink-muted`} aria-hidden="true" />
+        <ClassEmblem classId={classId} className={ICON_CLASSES[size]} />
       )}
     </div>
   );

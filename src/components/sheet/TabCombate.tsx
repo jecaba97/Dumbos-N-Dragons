@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Dices,
@@ -34,6 +34,7 @@ import type {
 } from '../../types/dnd';
 import { ClassResourcesSection } from './ClassResourcesSection';
 import { ConditionsConcentrationSection } from './ConditionsConcentrationSection';
+import { ArmorClassShield, RpgDivider } from '../ui/RpgDecorations';
 
 interface ConcentrationAlertState {
   spellName: string;
@@ -130,10 +131,26 @@ export const TabCombate: React.FC<TabCombateProps> = ({
   const [turnState, setTurnState] = useState<TurnEconomyState>(() =>
     getInitialTurnState(character.id, stats.speed)
   );
+  const [hpPulseKey, setHpPulseKey] = useState(0);
+  const prevHpRef = useRef<{ id: string; hp: number }>({
+    id: character.id,
+    hp: character.hpCurrent,
+  });
 
   useEffect(() => {
     setTurnState(getInitialTurnState(character.id, stats.speed));
   }, [character.id, stats.speed]);
+
+  useEffect(() => {
+    if (prevHpRef.current.id !== character.id) {
+      prevHpRef.current = { id: character.id, hp: character.hpCurrent };
+      return;
+    }
+    if (prevHpRef.current.hp !== character.hpCurrent) {
+      prevHpRef.current = { id: character.id, hp: character.hpCurrent };
+      setHpPulseKey((k) => k + 1);
+    }
+  }, [character.id, character.hpCurrent]);
 
   const updateTurnState = (patch: Partial<TurnEconomyState>) => {
     setTurnState((prev) => {
@@ -164,6 +181,8 @@ export const TabCombate: React.FC<TabCombateProps> = ({
     stats.speed > 0 ? Math.max(0, Math.min(100, Math.round((clampedMovement / stats.speed) * 100))) : 0;
 
   const hpPercent = Math.max(0, Math.min(100, Math.round((character.hpCurrent / stats.hpMax) * 100)));
+  const isBloodied =
+    character.hpCurrent > 0 && character.hpCurrent <= Math.floor(stats.hpMax / 2);
 
   const applyDamage = (amount: number) => {
     const dmg = Math.max(0, amount);
@@ -437,12 +456,16 @@ export const TabCombate: React.FC<TabCombateProps> = ({
 
       {/* CA / Iniciativa / Velocidad */}
       <div className="grid grid-cols-3 gap-2.5">
-        <div className="sheet-box p-3 text-center">
-          <span className="sheet-label flex items-center justify-center gap-1">
+        <div className="sheet-box p-2.5 flex flex-col items-center justify-center text-center">
+          <span className="sheet-label flex items-center justify-center gap-1 mb-0.5">
             <Shield className="w-3.5 h-3.5" /> CA
           </span>
-          <span className="font-mono font-bold text-3xl block mt-1 num">{stats.armorClass}</span>
-          <span className="text-[10px] text-ink-muted block truncate mt-0.5" title={stats.acBreakdown}>
+          <ArmorClassShield>
+            <span className="font-mono font-bold text-2xl leading-none num">
+              {stats.armorClass}
+            </span>
+          </ArmorClassShield>
+          <span className="text-[10px] text-ink-muted block truncate mt-0.5 max-w-full" title={stats.acBreakdown}>
             {character.acManualOverride !== null ? 'Manual' : 'Automática'}
           </span>
         </div>
@@ -580,12 +603,29 @@ export const TabCombate: React.FC<TabCombateProps> = ({
       )}
 
       {/* Puntos de Golpe y PG Temporales */}
-      <section className="sheet-box p-4 space-y-3">
+      <section
+        key={hpPulseKey > 0 ? `hp-card-${hpPulseKey}` : 'hp-card-initial'}
+        className={`sheet-box p-4 space-y-3 ${hpPulseKey > 0 ? 'animate-dnd-hp-pulse' : ''}`}
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
-            <span className="sheet-label flex items-center gap-1.5 text-ink">
-              <Heart className="w-4 h-4 text-crimson" /> Puntos de Golpe
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="sheet-label flex items-center gap-1.5 text-ink">
+                <Heart className="w-4 h-4 text-crimson" /> Puntos de Golpe
+              </span>
+              {isBloodied && (
+                <span
+                  className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 border leading-none"
+                  style={{
+                    borderColor: 'var(--theme-accent)',
+                    color: 'var(--theme-accent)',
+                    backgroundColor: 'color-mix(in srgb, var(--theme-accent) 12%, var(--theme-surface))',
+                  }}
+                >
+                  Ensangrentado
+                </span>
+              )}
+            </div>
             <p className="text-[11px] text-ink-muted mt-0.5">{stats.hpBreakdown}</p>
           </div>
           <div className="text-right font-mono num">
@@ -596,11 +636,30 @@ export const TabCombate: React.FC<TabCombateProps> = ({
           </div>
         </div>
 
-        {/* Barra de vida tinta/rojo */}
-        <div className="h-3 w-full border-2 border-ink bg-paper">
+        {/* Barra de vida lineal con muesca de Ensangrentado (50%) */}
+        <div
+          className="relative h-2.5 w-full border"
+          style={{
+            borderColor: 'var(--theme-border)',
+            backgroundColor: 'var(--theme-subtle)',
+          }}
+        >
           <div
-            className={`h-full transition-all ${hpPercent <= 30 ? 'bg-crimson' : 'bg-ink'}`}
-            style={{ width: `${hpPercent}%` }}
+            className="h-full transition-all"
+            style={{
+              width: `${hpPercent}%`,
+              backgroundColor:
+                isBloodied || character.hpCurrent === 0
+                  ? 'var(--theme-accent)'
+                  : 'var(--theme-ink)',
+            }}
+          />
+          {/* Muesca vertical en el 50 % */}
+          <span
+            aria-hidden="true"
+            title="Marca de Ensangrentado (50%)"
+            className="absolute top-[-3px] bottom-[-3px] left-1/2 -translate-x-1/2 w-[2px] pointer-events-none"
+            style={{ backgroundColor: 'var(--theme-border)' }}
           />
         </div>
 
@@ -905,6 +964,8 @@ export const TabCombate: React.FC<TabCombateProps> = ({
           </div>
         </div>
       </section>
+
+      <RpgDivider variant="d20" />
 
       {/* Armas y Ataques */}
       <section className="space-y-2.5">

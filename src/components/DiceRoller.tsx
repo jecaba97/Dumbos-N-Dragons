@@ -224,13 +224,22 @@ export const DiceRoller: React.FC<DiceRollerProps> = ({ character }) => {
             ) : (
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                 {rollHistory.map((item, idx) => {
+                  const isD20 = isD20CheckEntry(item);
+                  const isLatest = idx === 0;
+                  const isLatestCrit = isLatest && isD20 && item.isCrit;
+                  const isLatestFumble = isLatest && isD20 && item.isFumble;
                   const highlight = item.isCrit || item.isFumble || Boolean(item.isCriticalDamage);
                   const canRerollWithInspiration =
-                    idx === 0 && Boolean(character?.heroicInspiration) && isD20CheckEntry(item);
+                    isLatest && Boolean(character?.heroicInspiration) && isD20;
+                  const feedbackAnimClass = isLatestCrit
+                    ? 'animate-dnd-crit'
+                    : isLatestFumble
+                      ? 'animate-dnd-fumble'
+                      : '';
                   return (
                     <div
                       key={item.id}
-                      className={`p-2.5 border-2 space-y-2 ${
+                      className={`p-2.5 border-2 space-y-2 ${feedbackAnimClass} ${
                         highlight
                           ? 'border-crimson bg-crimson-soft'
                           : 'border-ink bg-paper-pure'
@@ -241,8 +250,8 @@ export const DiceRoller: React.FC<DiceRollerProps> = ({ character }) => {
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-bold text-xs">{item.label}</span>
                             {item.isCrit && (
-                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
-                                Crítico 20
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-crimson text-white">
+                                CRÍTICO
                               </span>
                             )}
                             {item.isCriticalDamage && (
@@ -251,8 +260,8 @@ export const DiceRoller: React.FC<DiceRollerProps> = ({ character }) => {
                               </span>
                             )}
                             {item.isFumble && (
-                              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-crimson text-white">
-                                Pifia 1
+                              <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-crimson text-white">
+                                PIFIA
                               </span>
                             )}
                           </div>

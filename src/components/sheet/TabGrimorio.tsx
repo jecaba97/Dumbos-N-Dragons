@@ -29,6 +29,7 @@ import type {
 import { playDamageSound } from '../../utils/soundEffects';
 import { getSpellRollConfig } from '../../utils/spellRolls';
 import { SpellBrowserModal } from '../SpellBrowserModal';
+import { RpgDivider } from '../ui/RpgDecorations';
 
 interface TabGrimorioProps {
   character: Character;
@@ -440,20 +441,33 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
                 {stats.pactSlotsMax - character.pactSlotsSpent} / {stats.pactSlotsMax} disp.
               </span>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {Array.from({ length: stats.pactSlotsMax }).map((_, i) => {
-                const spent = i < character.pactSlotsSpent;
+                const isSpent = i < character.pactSlotsSpent;
                 return (
                   <button
                     key={i}
                     type="button"
                     onClick={() => togglePactSlot(i)}
-                    className={`w-11 h-11 border-2 border-ink font-mono font-bold text-sm ${
-                      spent ? 'bg-crimson text-white' : 'bg-paper-pure text-ink'
-                    }`}
                     aria-label={`Espacio de pacto ${i + 1}`}
+                    aria-pressed={!isSpent}
+                    title={isSpent ? 'Gastado — pulsa para recuperar' : 'Disponible — pulsa para gastar'}
+                    className="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform focus:outline-none"
                   >
-                    {spent ? '✕' : '○'}
+                    <span
+                      className="w-5 h-5 rotate-45 border-2 transition-colors"
+                      style={
+                        isSpent
+                          ? {
+                              backgroundColor: 'transparent',
+                              borderColor: 'var(--theme-border)',
+                            }
+                          : {
+                              backgroundColor: 'var(--theme-accent)',
+                              borderColor: 'var(--theme-border)',
+                            }
+                      }
+                    />
                   </button>
                 );
               })}
@@ -482,7 +496,7 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
                       {max - spent}/{max} libres
                     </span>
                   </div>
-                  <div className="flex flex-wrap justify-end gap-1.5">
+                  <div className="flex flex-wrap justify-end gap-1">
                     {Array.from({ length: max }).map((_, i) => {
                       const isSpent = i < spent;
                       return (
@@ -491,13 +505,24 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
                           type="button"
                           onClick={() => toggleSlot(lvl, i)}
                           aria-label={`Espacio nivel ${lvl} ranura ${i + 1}`}
-                          className={`w-11 h-11 border-2 border-ink font-mono font-bold text-sm transition-colors ${
-                            isSpent
-                              ? 'bg-crimson text-white'
-                              : 'bg-paper-pure text-ink hover:bg-paper-muted'
-                          }`}
+                          aria-pressed={!isSpent}
+                          title={isSpent ? 'Gastado — pulsa para recuperar' : 'Disponible — pulsa para gastar'}
+                          className="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform focus:outline-none"
                         >
-                          {isSpent ? '✕' : ''}
+                          <span
+                            className="w-5 h-5 rotate-45 border-2 transition-colors"
+                            style={
+                              isSpent
+                                ? {
+                                    backgroundColor: 'transparent',
+                                    borderColor: 'var(--theme-border)',
+                                  }
+                                : {
+                                    backgroundColor: 'var(--theme-accent)',
+                                    borderColor: 'var(--theme-border)',
+                                  }
+                            }
+                          />
                         </button>
                       );
                     })}
@@ -618,6 +643,8 @@ export const TabGrimorio: React.FC<TabGrimorioProps> = ({
           </div>
         )}
       </div>
+
+      <RpgDivider variant="d20" />
 
       {/* Listado de Trucos y Conjuros */}
       <section className="space-y-3">
