@@ -2,6 +2,214 @@
 @tailwind components;
 @tailwind utilities;
 
+/* =========================================================
+   Sistema Global de 14 Temas — Dumbos N' Dragons
+   Solo colores y sombras. NO se modifica ningún font-family.
+   ========================================================= */
+
+:root,
+[data-mode='light'] {
+  color-scheme: light;
+}
+
+[data-mode='dark'] {
+  color-scheme: dark;
+}
+
+/* Valores por defecto (Pen N' Paper) */
+:root,
+[data-theme='pen-n-paper'] {
+  --theme-bg: #FFFFFF;
+  --theme-surface: #FFFFFF;
+  --theme-subtle: #F5F5F5;
+  --theme-ink: #111111;
+  --theme-ink-muted: #525252;
+  --theme-border: #111111;
+  --theme-accent: #DC2626;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(17, 17, 17, 1);
+
+  --theme-ink-secondary: #404040;
+  --theme-rule: #D4D4D4;
+  --theme-accent-dark: #B91C1C;
+  --theme-accent-soft: #FEF2F2;
+  --theme-on-ink: #FFFFFF;
+}
+
+/* --- Temas Claros (7) --- */
+[data-theme='tavern-parchment'] {
+  --theme-bg: #EADBC2;
+  --theme-surface: #F7EFE1;
+  --theme-subtle: #E0CEB0;
+  --theme-ink: #2A1F16;
+  --theme-ink-muted: #634F3D;
+  --theme-border: #3E2F23;
+  --theme-accent: #991B1B;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(62, 47, 35, 0.9);
+}
+
+[data-theme='field-journal'] {
+  --theme-bg: #DAE6DA;
+  --theme-surface: #EFF5EF;
+  --theme-subtle: #CADBC9;
+  --theme-ink: #14261B;
+  --theme-ink-muted: #3F5948;
+  --theme-border: #1F3828;
+  --theme-accent: #1F6E43;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(31, 56, 40, 0.9);
+}
+
+[data-theme='sea-chart'] {
+  --theme-bg: #D6ECF0;
+  --theme-surface: #EEF8FA;
+  --theme-subtle: #C2E2E8;
+  --theme-ink: #0E2436;
+  --theme-ink-muted: #3B5A70;
+  --theme-border: #163852;
+  --theme-accent: #0369A1;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(22, 56, 82, 0.9);
+}
+
+[data-theme='sacred-vellum'] {
+  --theme-bg: #F7F1DE;
+  --theme-surface: #FFFDF7;
+  --theme-subtle: #ECE3C8;
+  --theme-ink: #221E18;
+  --theme-ink-muted: #5C5343;
+  --theme-border: #383024;
+  --theme-accent: #B45309;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(56, 48, 36, 0.9);
+}
+
+[data-theme='feywild-sketch'] {
+  --theme-bg: #E8DFF5;
+  --theme-surface: #F7F2FC;
+  --theme-subtle: #DACCEB;
+  --theme-ink: #251630;
+  --theme-ink-muted: #58426B;
+  --theme-border: #3B244D;
+  --theme-accent: #A21CAF;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(59, 36, 77, 0.9);
+}
+
+[data-theme='sandstone-scroll'] {
+  --theme-bg: #F0D9C5;
+  --theme-surface: #FBF1E8;
+  --theme-subtle: #E5C7AD;
+  --theme-ink: #2E1C13;
+  --theme-ink-muted: #6B4C3B;
+  --theme-border: #472D1F;
+  --theme-accent: #C2410C;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(71, 45, 31, 0.9);
+}
+
+/* --- Temas Oscuros (7) --- */
+[data-theme='dungeon-nights'] {
+  --theme-bg: #121215;
+  --theme-surface: #1B1B20;
+  --theme-subtle: #26262D;
+  --theme-ink: #ECEAE4;
+  --theme-ink-muted: #A1A1AA;
+  --theme-border: #3F3F46;
+  --theme-accent: #EF4444;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(0, 0, 0, 0.85);
+}
+
+[data-theme='arcane-grimoire'] {
+  --theme-bg: #0F172E;
+  --theme-surface: #182447;
+  --theme-subtle: #233361;
+  --theme-ink: #E2E8F0;
+  --theme-ink-muted: #94A3B8;
+  --theme-border: #364B7A;
+  --theme-accent: #8B5CF6;
+  --theme-accent-fg: #FFFFFF;
+  --theme-shadow: rgba(6, 10, 22, 0.9);
+}
+
+[data-theme='obsidian-forge'] {
+  --theme-bg: #1A1412;
+  --theme-surface: #271F1C;
+  --theme-subtle: #362B27;
+  --theme-ink: #F2ECE4;
+  --theme-ink-muted: #B0A397;
+  --theme-border: #52443E;
+  --theme-accent: #F59E0B;
+  --theme-accent-fg: #1A1412;
+  --theme-shadow: rgba(10, 7, 6, 0.9);
+}
+
+[data-theme='alchemists-lab'] {
+  --theme-bg: #0C1F1A;
+  --theme-surface: #132E27;
+  --theme-subtle: #1C4037;
+  --theme-ink: #E5F2EC;
+  --theme-ink-muted: #8FB5A6;
+  --theme-border: #2A594C;
+  --theme-accent: #10B981;
+  --theme-accent-fg: #081C15;
+  --theme-shadow: rgba(4, 14, 11, 0.9);
+}
+
+[data-theme='underdark-glow'] {
+  --theme-bg: #170F24;
+  --theme-surface: #231736;
+  --theme-subtle: #32224C;
+  --theme-ink: #EFEAF7;
+  --theme-ink-muted: #A99BC2;
+  --theme-border: #4A346E;
+  --theme-accent: #2DD4BF;
+  --theme-accent-fg: #120B1C;
+  --theme-shadow: rgba(10, 6, 18, 0.9);
+}
+
+[data-theme='shadowfell-mist'] {
+  --theme-bg: #151D24;
+  --theme-surface: #1F2A34;
+  --theme-subtle: #2B3946;
+  --theme-ink: #E5EBF0;
+  --theme-ink-muted: #94A6B8;
+  --theme-border: #3F5263;
+  --theme-accent: #38BDF8;
+  --theme-accent-fg: #0D1821;
+  --theme-shadow: rgba(7, 11, 15, 0.9);
+}
+
+[data-theme='gilded-vault'] {
+  --theme-bg: #210F16;
+  --theme-surface: #301620;
+  --theme-subtle: #42202D;
+  --theme-ink: #F5EFE6;
+  --theme-ink-muted: #C2A6AF;
+  --theme-border: #5E3041;
+  --theme-accent: #EAB308;
+  --theme-accent-fg: #1F0E14;
+  --theme-shadow: rgba(14, 5, 9, 0.9);
+}
+
+/* Tokens derivados para los temas distintos de pen-n-paper */
+[data-theme]:not([data-theme='pen-n-paper']) {
+  --theme-ink-secondary: color-mix(in srgb, var(--theme-ink) 80%, var(--theme-surface));
+  --theme-rule: color-mix(in srgb, var(--theme-border) 55%, var(--theme-surface));
+  --theme-accent-dark: color-mix(in srgb, var(--theme-accent) 82%, #000000);
+  --theme-accent-soft: color-mix(in srgb, var(--theme-accent) 16%, var(--theme-surface));
+  --theme-on-ink: var(--theme-surface);
+}
+
+[data-mode='dark'] {
+  --theme-accent-dark: color-mix(in srgb, var(--theme-accent) 82%, #FFFFFF);
+  --theme-accent-soft: color-mix(in srgb, var(--theme-accent) 20%, var(--theme-surface));
+  --theme-rule: color-mix(in srgb, var(--theme-border) 75%, var(--theme-surface));
+  --theme-on-ink: var(--theme-bg);
+}
+
 @layer base {
   html,
   body {
@@ -9,6 +217,29 @@
     color: #111111;
     overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  [data-theme]:not([data-theme='pen-n-paper']) body {
+    background-color: var(--theme-bg);
+    color: var(--theme-ink);
+  }
+
+  html[data-theme]:not([data-theme='pen-n-paper']) {
+    background-color: var(--theme-bg);
+    color: var(--theme-ink);
+  }
+
+  /* Desplegables nativos siempre legibles en cualquier tema */
+  [data-theme]:not([data-theme='pen-n-paper']) select,
+  [data-theme]:not([data-theme='pen-n-paper']) option,
+  [data-theme]:not([data-theme='pen-n-paper']) optgroup {
+    background-color: var(--theme-surface);
+    color: var(--theme-ink);
+  }
+
+  [data-theme]:not([data-theme='pen-n-paper']) ::selection {
+    background-color: var(--theme-accent);
+    color: var(--theme-accent-fg);
   }
 
   /* Tabular numerals for modifiers and counters */
@@ -85,6 +316,312 @@
     @apply w-full px-3 py-2 bg-paper-pure text-ink border-2 border-ink
       focus:outline-none focus:border-crimson placeholder:text-ink-muted;
   }
+}
+
+/* =========================================================
+   Mapeo completo de utilidades Tailwind para los otros 13 temas
+   pen-n-paper se mantiene idéntico al diseño original.
+   ========================================================= */
+
+/* --- Componentes estructurales --- */
+[data-theme]:not([data-theme='pen-n-paper']) .sheet-box {
+  background-color: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .sheet-box-thin {
+  background-color: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .sheet-label {
+  color: var(--theme-ink-muted);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .sheet-title {
+  color: var(--theme-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-primary {
+  background-color: var(--theme-accent);
+  color: var(--theme-accent-fg);
+  border-color: var(--theme-border);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-primary:active {
+  background-color: var(--theme-accent-dark);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-ink {
+  background-color: var(--theme-ink);
+  color: var(--theme-on-ink);
+  border-color: var(--theme-border);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-ink:active {
+  background-color: var(--theme-ink-secondary);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-paper,
+[data-theme]:not([data-theme='pen-n-paper']) .btn-paper-thin {
+  background-color: var(--theme-surface);
+  color: var(--theme-ink);
+  border-color: var(--theme-border);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-paper:hover,
+[data-theme]:not([data-theme='pen-n-paper']) .btn-paper-thin:hover {
+  background-color: var(--theme-subtle);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-danger-outline {
+  background-color: var(--theme-surface);
+  color: var(--theme-accent);
+  border-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .btn-danger-outline:hover {
+  background-color: var(--theme-accent-soft);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .paper-input,
+[data-theme]:not([data-theme='pen-n-paper']) .paper-select,
+[data-theme]:not([data-theme='pen-n-paper']) .paper-textarea {
+  background-color: var(--theme-surface);
+  color: var(--theme-ink);
+  border-color: var(--theme-border);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .paper-input::placeholder,
+[data-theme]:not([data-theme='pen-n-paper']) .paper-textarea::placeholder {
+  color: var(--theme-ink-muted);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .paper-input:focus,
+[data-theme]:not([data-theme='pen-n-paper']) .paper-select:focus,
+[data-theme]:not([data-theme='pen-n-paper']) .paper-textarea:focus {
+  border-color: var(--theme-accent);
+}
+
+/* --- Fondos semánticos (paper / ink / crimson) --- */
+[data-theme]:not([data-theme='pen-n-paper']) .bg-paper {
+  background-color: var(--theme-bg);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-paper-pure {
+  background-color: var(--theme-surface);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-paper-muted {
+  background-color: var(--theme-subtle);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-ink {
+  background-color: var(--theme-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson {
+  background-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson-dark {
+  background-color: var(--theme-accent-dark);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson-soft {
+  background-color: var(--theme-accent-soft);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson-soft\/30 {
+  background-color: color-mix(in srgb, var(--theme-accent) 10%, var(--theme-surface));
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson-soft\/40 {
+  background-color: color-mix(in srgb, var(--theme-accent) 12%, var(--theme-surface));
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson-soft\/60 {
+  background-color: color-mix(in srgb, var(--theme-accent) 15%, var(--theme-surface));
+}
+
+/* --- Fondos estándar Tailwind (bg-white, bg-neutral-*, bg-gray-*, bg-red-600) --- */
+[data-theme]:not([data-theme='pen-n-paper']) .bg-white:not(.qr-keep-light) {
+  background-color: var(--theme-surface);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-neutral-50,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-neutral-100,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-neutral-200,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-gray-50,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-gray-100,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-gray-200 {
+  background-color: var(--theme-subtle);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-red-600 {
+  background-color: var(--theme-accent);
+  color: var(--theme-accent-fg);
+}
+
+/* --- Texto semántico y estándar --- */
+[data-theme]:not([data-theme='pen-n-paper']) .text-ink,
+[data-theme]:not([data-theme='pen-n-paper']) .text-ink-pure,
+[data-theme]:not([data-theme='pen-n-paper']) .text-black:not(.qr-keep-light) {
+  color: var(--theme-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .text-ink-secondary,
+[data-theme]:not([data-theme='pen-n-paper']) .text-neutral-700,
+[data-theme]:not([data-theme='pen-n-paper']) .text-neutral-600,
+[data-theme]:not([data-theme='pen-n-paper']) .text-gray-700,
+[data-theme]:not([data-theme='pen-n-paper']) .text-gray-600 {
+  color: var(--theme-ink-secondary);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .text-ink-muted,
+[data-theme]:not([data-theme='pen-n-paper']) .text-neutral-500,
+[data-theme]:not([data-theme='pen-n-paper']) .text-neutral-400,
+[data-theme]:not([data-theme='pen-n-paper']) .text-gray-500,
+[data-theme]:not([data-theme='pen-n-paper']) .text-gray-400 {
+  color: var(--theme-ink-muted);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .text-crimson,
+[data-theme]:not([data-theme='pen-n-paper']) .text-red-600 {
+  color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .text-crimson-dark {
+  color: var(--theme-accent-dark);
+}
+
+/* --- Contraste garantizado sobre fondos de acento y de tinta --- */
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson.text-white,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson-dark.text-white,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson .text-white,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-red-600.text-white {
+  color: var(--theme-accent-fg);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-crimson .border-white {
+  border-color: var(--theme-accent-fg);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-ink.text-white,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-ink .text-white {
+  color: var(--theme-on-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .bg-ink .text-white\/80,
+[data-theme]:not([data-theme='pen-n-paper']) .bg-ink.text-white\/80 {
+  color: color-mix(in srgb, var(--theme-on-ink) 80%, transparent);
+}
+
+/* --- Bordes semánticos y estándar --- */
+[data-theme]:not([data-theme='pen-n-paper']) .border-ink,
+[data-theme]:not([data-theme='pen-n-paper']) .border-black:not(.qr-keep-light) {
+  border-color: var(--theme-border);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .border-ink-rule,
+[data-theme]:not([data-theme='pen-n-paper']) .border-neutral-200,
+[data-theme]:not([data-theme='pen-n-paper']) .border-neutral-300,
+[data-theme]:not([data-theme='pen-n-paper']) .border-gray-200,
+[data-theme]:not([data-theme='pen-n-paper']) .border-gray-300 {
+  border-color: var(--theme-rule);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .border-crimson,
+[data-theme]:not([data-theme='pen-n-paper']) .border-red-600 {
+  border-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .border-t-crimson {
+  border-top-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .divide-ink-rule > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--theme-rule);
+}
+
+/* --- Estados hover / active / focus --- */
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-paper-muted:hover {
+  background-color: var(--theme-subtle);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-crimson-soft:hover {
+  background-color: var(--theme-accent-soft);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-crimson:hover {
+  background-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-crimson:hover.hover\:text-white {
+  color: var(--theme-accent-fg);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-crimson-dark:hover {
+  background-color: var(--theme-accent-dark);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-ink:hover {
+  background-color: var(--theme-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-ink:hover.hover\:text-white {
+  color: var(--theme-on-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:bg-ink-secondary:hover {
+  background-color: var(--theme-ink-secondary);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .hover\:border-crimson:hover {
+  border-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .active\:bg-crimson:active {
+  background-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .active\:bg-crimson-dark:active {
+  background-color: var(--theme-accent-dark);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .active\:bg-crimson-soft:active {
+  background-color: var(--theme-accent-soft);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .active\:bg-ink:active {
+  background-color: var(--theme-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .active\:bg-ink:active.active\:text-white {
+  color: var(--theme-on-ink);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .focus\:border-crimson:focus {
+  border-color: var(--theme-accent);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .placeholder\:text-ink-muted::placeholder {
+  color: var(--theme-ink-muted);
+}
+
+/* --- Sombras duras Pen & Paper --- */
+[data-theme]:not([data-theme='pen-n-paper']) .shadow-ink {
+  box-shadow: 2px 2px 0px var(--theme-shadow);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .shadow-ink-sm {
+  box-shadow: 1px 1px 0px var(--theme-shadow);
+}
+
+[data-theme]:not([data-theme='pen-n-paper']) .shadow-ink-red {
+  box-shadow: 2px 2px 0px var(--theme-accent);
 }
 
 .pb-safe {

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="pen-n-paper" data-mode="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#111111" />
+    <meta name="theme-color" content="#FFFFFF" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Dumbos N' Dragons" />
@@ -11,6 +11,51 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./pwa-192x192.svg" />
     <title>Dumbos N' Dragons — D&amp;D 2024</title>
+    <script>
+      (function () {
+        var lightBg = {
+          'pen-n-paper': '#FFFFFF',
+          'tavern-parchment': '#EADBC2',
+          'field-journal': '#DAE6DA',
+          'sea-chart': '#D6ECF0',
+          'sacred-vellum': '#F7F1DE',
+          'feywild-sketch': '#E8DFF5',
+          'sandstone-scroll': '#F0D9C5'
+        };
+        var darkBg = {
+          'dungeon-nights': '#121215',
+          'arcane-grimoire': '#0F172E',
+          'obsidian-forge': '#1A1412',
+          'alchemists-lab': '#0C1F1A',
+          'underdark-glow': '#170F24',
+          'shadowfell-mist': '#151D24',
+          'gilded-vault': '#210F16'
+        };
+        var mode = 'light';
+        var theme = 'pen-n-paper';
+        var bg = '#FFFFFF';
+        try {
+          var raw = localStorage.getItem('dumbos_n_dragons_theme_v1');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.mode === 'dark') {
+              mode = 'dark';
+              theme = darkBg[parsed.darkTheme] ? parsed.darkTheme : 'dungeon-nights';
+              bg = darkBg[theme];
+            } else {
+              mode = 'light';
+              theme = parsed && lightBg[parsed.lightTheme] ? parsed.lightTheme : 'pen-n-paper';
+              bg = lightBg[theme];
+            }
+          }
+        } catch (e) {}
+        var root = document.documentElement;
+        root.setAttribute('data-theme', theme);
+        root.setAttribute('data-mode', mode);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', bg);
+      })();
+    </script>
   </head>
   <body class="bg-paper text-ink antialiased selection:bg-crimson selection:text-white">
     <div id="root"></div>

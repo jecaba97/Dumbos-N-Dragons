@@ -5,16 +5,29 @@ import {
   Download,
   Hammer,
   Heart,
+  Moon,
+  Palette,
   Plus,
   Shield,
   Sparkles,
+  Sun,
   Upload,
 } from 'lucide-react';
 import { CharacterActionModal } from '../components/CharacterActionModal';
+import { ThemeSettingsModal } from '../components/ThemeSettingsModal';
 import { CharacterPortrait } from '../components/ui/CharacterPortrait';
 import { computeCharacterStats } from '../engine/rules';
 import { useAppStore } from '../store/useAppStore';
 import { MAX_CHARACTERS, type Character } from '../types/dnd';
+import {
+  getActiveTheme,
+  loadThemeSettings,
+  updateAndApplyThemeSettings,
+  type DarkThemeId,
+  type LightThemeId,
+  type ThemeMode,
+  type ThemeSettings,
+} from '../utils/themeSettings';
 
 interface HomePageProps {
   onCreateNew: () => void;
@@ -50,7 +63,36 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const [selectedChar, setSelectedChar] = useState<Character | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [themeSettings, setThemeSettings] = useState<ThemeSettings>(() => loadThemeSettings());
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeTheme = getActiveTheme(themeSettings);
+
+  const handleToggleMode = () => {
+    setThemeSettings((prev) =>
+      updateAndApplyThemeSettings({
+        ...prev,
+        mode: prev.mode === 'light' ? 'dark' : 'light',
+      })
+    );
+  };
+
+  const handleChangeMode = (mode: ThemeMode) => {
+    setThemeSettings((prev) => updateAndApplyThemeSettings({ ...prev, mode }));
+  };
+
+  const handleSelectLightTheme = (lightTheme: LightThemeId) => {
+    setThemeSettings((prev) =>
+      updateAndApplyThemeSettings({ ...prev, lightTheme, mode: 'light' })
+    );
+  };
+
+  const handleSelectDarkTheme = (darkTheme: DarkThemeId) => {
+    setThemeSettings((prev) =>
+      updateAndApplyThemeSettings({ ...prev, darkTheme, mode: 'dark' })
+    );
+  };
 
   const homebrewTotal =
     homebrew.classes.length +
@@ -89,11 +131,46 @@ export const HomePage: React.FC<HomePageProps> = ({
                 Cuaderno de fichas de personaje offline · Papel y Tinta
               </p>
             </div>
-            <div className="border-2 border-ink bg-paper px-2.5 py-1.5 text-center shrink-0">
-              <span className="sheet-label block text-[10px]">Fichas</span>
-              <span className="font-mono font-bold text-lg num">
-                {characters.length}/{MAX_CHARACTERS}
-              </span>
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <div className="border-2 border-ink bg-paper px-2.5 py-1.5 text-center shrink-0">
+                <span className="sheet-label block text-[10px]">Fichas</span>
+                <span className="font-mono font-bold text-lg num">
+                  {characters.length}/{MAX_CHARACTERS}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleMode}
+                  aria-label={
+                    themeSettings.mode === 'light'
+                      ? 'Cambiar a modo oscuro'
+                      : 'Cambiar a modo claro'
+                  }
+                  title={
+                    themeSettings.mode === 'light'
+                      ? 'Cambiar a modo oscuro'
+                      : 'Cambiar a modo claro'
+                  }
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center border-2 border-ink bg-paper-pure text-ink hover:bg-paper-muted active:translate-y-[1px] shadow-ink-sm transition-colors"
+                >
+                  {themeSettings.mode === 'light' ? (
+                    <Moon className="w-4 h-4" />
+                  ) : (
+                    <Sun className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAppearanceOpen(true)}
+                  aria-label="Apariencia y temas"
+                  title={`Apariencia (${activeTheme.name})`}
+                  className="min-h-[40px] px-2.5 inline-flex items-center gap-1.5 border-2 border-ink bg-paper-pure text-ink text-xs font-bold hover:bg-paper-muted active:translate-y-[1px] shadow-ink-sm transition-colors"
+                >
+                  <Palette className="w-4 h-4 text-crimson" />
+                  <span className="hidden sm:inline">Apariencia</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -103,11 +180,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         {/* Mensaje de importación */}
         {feedback && (
           <div
-            className={`p-3 border-2 text-sm flex items-start justify-between gap-2 ${
-              feedback.ok
+            className={`p-3 border-2 text-sm flex items-start justify-between gap-2 ${feedback.ok
                 ? 'border-ink bg-paper-pure text-ink'
                 : 'border-crimson bg-crimson-soft text-crimson-dark font-semibold'
-            }`}
+              }`}
           >
             <span>{feedback.text}</span>
             <button
@@ -120,7 +196,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        {/* Acciones principales y control de límite de 3 personajes */}
+        {/* Acciones principales y control de límite de 12 personajes */}
         {canCreateCharacter ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button type="button" onClick={onCreateNew} className="btn-primary w-full shadow-ink">
@@ -297,6 +373,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         onPrint={(id) => onPrintCharacter(id)}
         onExport={(id) => exportCharacterJson(id)}
         onDelete={(id) => deleteCharacter(id)}
+      />
+      <ThemeSettingsModal
+        open={appearanceOpen}
+        onClose={() => setAppearanceOpen(false)}
+        settings={themeSettings}
+        onChangeMode={handleChangeMode}
+        onSelectLightTheme={handleSelectLightTheme}
+        onSelectDarkTheme={handleSelectDarkTheme}
       />
     </div>
   );

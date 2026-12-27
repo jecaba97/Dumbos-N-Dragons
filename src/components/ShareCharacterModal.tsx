@@ -66,15 +66,17 @@ export const ShareCharacterModal: React.FC<ShareCharacterModalProps> = ({
 
         {/* Contenedor del Código QR en negro sobre blanco */}
         {!shareData.qrTooLarge ? (
-          <div className="bg-white border-2 border-black p-4 flex flex-col items-center justify-center shadow-ink">
-            <QRCodeSVG
-              value={shareData.url}
-              size={228}
-              level="L"
-              bgColor="#FFFFFF"
-              fgColor="#000000"
-              includeMargin={false}
-            />
+          <div className="bg-paper-pure border-2 border-ink p-4 flex flex-col items-center justify-center shadow-ink">
+            <div className="bg-white qr-keep-light p-2">
+              <QRCodeSVG
+                value={shareData.url}
+                size={228}
+                level="L"
+                bgColor="#FFFFFF"
+                fgColor="#000000"
+                includeMargin={false}
+              />
+            </div>
             <div className="mt-3 pt-2 border-t border-ink-rule w-full flex items-center justify-between text-[11px] font-mono text-ink-secondary">
               <span className="inline-flex items-center gap-1 font-bold text-ink">
                 <QrCode className="w-3.5 h-3.5 text-crimson" />
